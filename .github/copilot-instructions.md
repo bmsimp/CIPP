@@ -1,40 +1,12 @@
-## Commit messages
+All repository guidance is in [`AGENTS.md`](../AGENTS.md) at the repository root: architecture, conventions, commit
+messages, status codes, tenant references, cached list reads, helper functions and the PowerShell performance rules.
+Task-specific guides are in `.github/agents/`.
 
-Generate all commit messages in **Conventional Commits** format:
+The rules most often missed in review:
 
-```
-<type>(<optional scope>): <description>
-
-[optional body]
-
-[optional footer(s)]
-```
-
-**Rules:**
-
-- **Type** is required and must be one of:
-  - `feat` — a new feature
-  - `fix` — a bug fix
-  - `docs` — documentation only
-  - `style` — formatting, whitespace, no code-behavior change
-  - `refactor` — code change that neither fixes a bug nor adds a feature
-  - `perf` — a performance improvement
-  - `test` — adding or correcting tests
-  - `build` — build system or dependency changes
-  - `ci` — CI/CD configuration changes
-  - `chore` — routine maintenance, no production code change
-  - `revert` — reverts a previous commit
-- **Scope** is optional and given in parentheses after the type (e.g. `feat(identity):`). Use a short, lowercase area name when it adds clarity.
-- **Description** is a short, imperative-mood summary ("add", not "added"/"adds"), lowercase, no trailing period, ideally ≤ 72 characters.
-- **Body** (optional) explains the *what* and *why*, not the *how*. Separate it from the description with one blank line.
-- **Breaking changes** are indicated with a `!` before the colon (e.g. `feat!:`) and/or a `BREAKING CHANGE:` footer describing the change.
-- Reference issues/PRs in the footer where relevant (e.g. `Closes #123`).
-
-**Examples:**
-
-```
-feat(identity): add bulk user offboarding endpoint
-fix(graph): handle expired token on retry
-docs: update authentication model overview
-refactor(standards)!: rename remediation parameter
-```
+- Conventional Commits (`feat(identity): add bulk user offboarding endpoint`); PRs target `dev`.
+- A `catch` never returns `200`: `$StatusCode = Get-CippErrorStatusCode -ErrorRecord $_`.
+- Persist tenants by `customerId`, never by domain.
+- Never `+=`, never `| Where-Object` or `| Select-Object -First` on per-row code, never a scan inside a loop (build a
+  hashtable once), never `Select/Sort/Group-Object` over hashtables.
+- A new function needs two or more real callers.

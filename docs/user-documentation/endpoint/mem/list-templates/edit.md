@@ -3,7 +3,7 @@
 Opens a saved Intune policy template so its name, description and settings can be changed. Edits are stored against the template in CIPP, so they take effect the next time the template is deployed rather than changing any policy already in a tenant.
 
 {% hint style="warning" %}
-Only templates that are not synced to a community repository can be edited. A synced template must be cloned first, which breaks its link to the repository and makes the copy editable.
+Only templates that are not synced to a community repository can be edited. A synced template must be cloned first, which breaks its link to the repository and makes the copy editable. A template imported once from the Template Catalog is not synced, so it can be edited directly and keeps its link to the catalog.
 {% endhint %}
 
 ## Template details
@@ -14,6 +14,12 @@ Only templates that are not synced to a community repository can be edited. A sy
 | Description   | The description recorded against the template.                                                                                                                           |
 
 The template's type is shown alongside the card heading.
+
+**Validate template** checks your current changes for anything that would stop the template deploying and lists every problem found. Nothing is saved. A template that would not deploy is not saved when you submit it either, and the result lists what is wrong.
+
+## Configured settings
+
+Shown for Intune Settings Catalog templates, with a count of the settings the template holds. **Add setting** searches the Settings Catalog for the template's platform and adds the one you choose, exactly as on [add.md](add.md "mention"). Each setting has a remove control, and a setting made of grouped entries has **Add row** and **Remove row** controls. Removing the last setting leaves an empty policy, which the card warns would deploy as an empty policy.
 
 ## Policy settings
 

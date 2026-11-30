@@ -14,19 +14,22 @@ function Get-CIPPGroupUsageReport {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
-        [string]$TenantFilter
+        [string]$TenantFilter,
+
+        # Rows already read by the AllTenants path, keyed by cache type
+        [Parameter(DontShow = $true)]
+        [hashtable]$DbItems
     )
 
     if ($TenantFilter -eq 'AllTenants') {
-        $AnyItems = Get-CIPPDbItem -TenantFilter 'allTenants' -Type 'Groups'
-        $Tenants = @($AnyItems | Where-Object { $_.RowKey -notlike '*-Count' } | Select-Object -ExpandProperty PartitionKey -Unique)
-        $TenantList = Get-Tenants -IncludeErrors
-        $Tenants = $Tenants | Where-Object { $TenantList.defaultDomainName -contains $_ }
+        $ItemsByTenant = Get-CIPPDbItem -TenantFilter 'allTenants' -Type 'Groups' -ByTenant
 
         $AllResults = [System.Collections.Generic.List[PSCustomObject]]::new()
-        foreach ($Tenant in $Tenants) {
+        foreach ($Tenant in @($ItemsByTenant.Keys)) {
+            # Hand each tenant its rows and drop them here so they can be freed once processed
+            $TenantItems = $ItemsByTenant[$Tenant]; $ItemsByTenant[$Tenant] = $null
             try {
-                $TenantResults = Get-CIPPGroupUsageReport -TenantFilter $Tenant
+                $TenantResults = Get-CIPPGroupUsageReport -TenantFilter $Tenant -DbItems @{ Groups = $TenantItems }
                 foreach ($Result in $TenantResults) {
                     $Result | Add-Member -NotePropertyName 'Tenant' -NotePropertyValue $Tenant -Force
                     $AllResults.Add($Result)
@@ -38,7 +41,7 @@ function Get-CIPPGroupUsageReport {
         return $AllResults
     }
 
-    $GroupItems = Get-CIPPDbItem -TenantFilter $TenantFilter -Type 'Groups' | Where-Object { $_.RowKey -notlike '*-Count' }
+    $GroupItems = $(if ($DbItems) { $DbItems['Groups'] } else { Get-CIPPDbItem -TenantFilter $TenantFilter -Type 'Groups' }) | Where-Object { $_.RowKey -notlike '*-Count' }
     if (-not $GroupItems) {
         throw "No groups data found in reporting database for $TenantFilter. Sync the report data first."
     }
@@ -99,28 +102,7 @@ function Get-CIPPGroupUsageReport {
     }
 
     # Intune — every cached family stores its Graph assignments verbatim
-    $IntuneCacheTypes = [ordered]@{
-        IntuneDeviceConfigurations               = 'Intune Configuration Profile'
-        IntuneConfigurationPolicies              = 'Intune Settings Catalog Policy'
-        IntuneDeviceCompliancePolicies           = 'Intune Compliance Policy'
-        IntuneGroupPolicyConfigurations          = 'Intune Administrative Template'
-        IntuneMobileAppConfigurations            = 'Intune App Configuration Policy'
-        IntuneWindowsDriverUpdateProfiles        = 'Intune Driver Update Profile'
-        IntuneWindowsFeatureUpdateProfiles       = 'Intune Feature Update Profile'
-        IntuneWindowsQualityUpdatePolicies       = 'Intune Quality Update Policy'
-        IntuneWindowsQualityUpdateProfiles       = 'Intune Quality Update Profile'
-        IntuneHardwareConfigurations             = 'Intune Hardware Configuration'
-        IntuneIntents                            = 'Intune Endpoint Security Policy'
-        IntuneAppProtectionPolicies              = 'Intune App Protection Policy'
-        IntuneAppProtectionManagedAppPolicies    = 'Intune App Protection Policy'
-        IntuneApplications                       = 'Intune Application'
-        IntuneWindowsScripts                     = 'Intune Platform Script'
-        IntuneMacOSScripts                       = 'Intune Platform Script'
-        IntuneLinuxScripts                       = 'Intune Platform Script'
-        IntuneRemediationScripts                 = 'Intune Remediation Script'
-        IntuneWindowsAutopilotDeploymentProfiles = 'Autopilot Deployment Profile'
-        IntuneDeviceEnrollmentConfigurations     = 'Intune Enrollment Configuration'
-    }
+    $IntuneCacheTypes = Get-CIPPIntuneAssignmentSources
     foreach ($CacheType in $IntuneCacheTypes.Keys) {
         foreach ($Policy in (& $ReadCache $CacheType)) {
             $PolicyName = $Policy.displayName ?? $Policy.name

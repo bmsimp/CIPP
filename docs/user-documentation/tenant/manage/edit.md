@@ -1,6 +1,6 @@
 # Edit Tenant
 
-This page shows the details CIPP holds for the currently selected tenant, along with the tenant-specific settings you can change: its alias and group membership, its offboarding defaults, and its custom variables.
+This page shows the details CIPP holds for the currently selected tenant, along with the tenant-specific settings you can change: its alias and group membership, its offboarding defaults, its vacation defaults, and its custom variables.
 
 {% hint style="info" %}
 A specific tenant must be selected. With All Tenants selected, the page prompts you to choose a tenant instead.
@@ -40,6 +40,8 @@ These settings pre-select the offboarding options used when a user in this tenan
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | Convert to Shared Mailbox                     | Converts the leaver's mailbox to a shared mailbox so colleagues can be granted access to it.                             |
 | Remove from all groups                        | Removes the user from every group they are a member of.                                                                  |
+| Remove group ownership                        | Removes the user as owner of every group they own. The replacement owner is chosen in the wizard itself.                 |
+| Remove all admin roles                        | Removes every Entra directory role the user holds, PIM assignments included. The last Global Administrator is never removed. |
 | Hide from Global Address List                 | Hides the mailbox so it no longer appears in address lists.                                                              |
 | Remove Licenses                               | Removes all licences assigned to the user.                                                                               |
 | Cancel all calendar invites                   | Cancels meetings the user organised so attendees are not left with orphaned invitations.                                 |
@@ -65,9 +67,20 @@ Under **Send results to**, choose where the outcome of an offboarding run is rep
 
 To clear the defaults for this tenant, use **Reset All to Off** and then **Save Changes**. Offboarding then falls back to the user-level defaults.
 
+## Tenant Vacation Defaults
+
+These settings pre-fill the [add-vacation-schedule.md](../../identity/administration/vacation-mode/add-vacation-schedule.md "mention") wizard for this tenant. They set the starting position only, so each option can still be changed for an individual vacation. Select **Save Changes** to store them.
+
+| Setting                                            | Description                                                                                                                                    |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Conditional Access policies to exempt              | The Conditional Access policies the wizard starts with selected for exclusion. Read from this tenant, with a refresh option on the list.       |
+| Create temporary travel policy by default          | Starts the wizard with the temporary travel policy switched on.                                                                                |
+| Add users' usage location to the travel destinations | Starts the wizard with each user's usage location added to the travel destinations, so they can still sign in from home.                      |
+| Exclude users from location-based alerts by default | Starts the wizard with the location-based audit log alert exclusion switched on.                                                              |
+
 ## Custom Variables
 
-Custom variables are key-value pairs holding information specific to this tenant, applied to templates in standards using the format `%variablename%`. For example, you may need to set a client's RMM site ID. A variable set here takes precedence over a [global-variables.md](../administration/tenants/global-variables.md "mention") variable of the same name.
+Custom variables are key-value pairs holding information specific to this tenant, applied to templates in standards using the format `%variablename%`. For example, you may need to set a client's RMM site ID. A variable set here takes precedence over a [tenant group variable](../administration/tenants/groups/edit.md#group-variables) or [global-variables.md](../administration/tenants/global-variables.md "mention") variable of the same name.
 
 {% hint style="warning" %}
 Where a variable is used in a template deployed through Standards, give it a global value as well as the per-tenant values. A variable defined only on some tenants is left unresolved on the rest, which causes the deployment to fail for those tenants. See [global-variables.md](../administration/tenants/global-variables.md "mention") for how this failure appears.
@@ -81,13 +94,14 @@ Use **Add Variable** to create one. The name picker offers variables already def
 | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Row Key       | The variable name, used in templates as `%variablename%`.                                                                                                                                                             |
 | Value         | The value substituted into templates for this tenant.                                                                                                                                                                 |
-| Scope         | Where the value comes from. Tenant is a variable defined only on this tenant, Global is inherited from the global list, and Overridden is a tenant value replacing a global one of the same name.                     |
-| Variable Type | How the value is written into a template. String is the default and reproduces the original behaviour. Integer, Boolean and JSON are written as raw JSON values, so a numeric setting receives 300 rather than "300". |
+| Scope         | Where the value comes from. Tenant is a variable defined only on this tenant, Group is inherited from a tenant group, Global is inherited from the global list, and Overridden is a tenant value replacing an inherited one of the same name. Conflict means two of the tenant's groups set different values, so the global value is used instead. |
+| Groups        | For a Group or Conflict row, the tenant groups that set the variable.                                                                                                                                                  |
+| Variable Type | How the value is written into a template. String is the default and reproduces the original behaviour. Integer, Boolean and JSON are written as raw JSON values, so a numeric setting receives 300 rather than "300". List is entered one value per line and expands into one entry per value where it is used in a list, such as a Conditional Access policy's exclusions. See [global-variables.md](../administration/tenants/global-variables.md "mention"). |
 | Description   | The optional note recorded against the variable.                                                                                                                                                                      |
 
 ### Table Actions
 
-<table><thead><tr><th>Action</th><th>Description</th><th data-type="checkbox">Bulk Action Available</th></tr></thead><tbody><tr><td>Edit</td><td>Changes the value, type or description of the variable. Global variables cannot be edited from a tenant, only overridden.</td><td>false</td></tr><tr><td>Override for this tenant</td><td>Gives an inherited global variable a value that applies only to this tenant. Available on rows with a Global scope.</td><td>false</td></tr><tr><td>Revert to global</td><td>Removes this tenant's own value so the global value applies again. Available on rows with an Overridden scope.</td><td>false</td></tr><tr><td>View usage</td><td>Opens a flyout listing every tenant the variable is defined on, its value and type in each place, and a warning where the same name has been given different types.</td><td>false</td></tr><tr><td>Delete</td><td>Deletes the variable from this tenant. Not offered on inherited or overridden rows, which use Revert to global instead.</td><td>true</td></tr></tbody></table>
+<table><thead><tr><th>Action</th><th>Description</th><th data-type="checkbox">Bulk Action Available</th></tr></thead><tbody><tr><td>Edit</td><td>Changes the value, type or description of the variable. Global variables cannot be edited from a tenant, only overridden.</td><td>false</td></tr><tr><td>Override for this tenant</td><td>Gives an inherited variable a value that applies only to this tenant. Available on rows with a Global, Group or Conflict scope.</td><td>false</td></tr><tr><td>Revert to inherited value</td><td>Removes this tenant's own value so the tenant group or global value applies again. Available on rows with an Overridden scope.</td><td>false</td></tr><tr><td>View usage</td><td>Opens a flyout listing every tenant the variable is defined on, its value and type in each place, and a warning where the same name has been given different types.</td><td>false</td></tr><tr><td>Delete</td><td>Deletes the variable from this tenant. Not offered on inherited or overridden rows, which use Revert to inherited value instead.</td><td>true</td></tr></tbody></table>
 
 {% hint style="info" %}
 If you want to see how to combine Custom Variables and Tenant Groups to provide a way to "graduate" tenants through standards, see [#using-custom-variables-to-manage-standards-templates](../../../demos/tutorials.md#using-custom-variables-to-manage-standards-templates "mention").

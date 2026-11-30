@@ -33,9 +33,10 @@ Opens the **Schedule Report Generation** dialog, which creates a scheduled task 
 
 The delivery options behave differently:
 
-* **Email** sends the report body as the message, to the address configured in [notifications.md](../../cipp/settings/notifications.md "mention"). The report is attached as a PDF, followed by any database blocks marked for attachment. An attachment that would take the email over Microsoft's 4 MB limit is left off.
+* **Email** sends the report body as the message, to the address configured in [notifications.md](../../cipp/settings/notifications.md "mention"). The report is attached as a PDF, followed by any database blocks marked for attachment. An attachment that would take the email over Microsoft's 4 MB limit is uploaded to storage instead and listed in the email as a download link, kept for the period set under [Report Attachment Retention](../../cipp/settings/README.md#report-attachment-retention). If the upload fails, the attachment is left off.
 * **PSA** raises a ticket with the report body as its content. Raw data is not attached.
 * **Webhook** posts a JSON payload of the task metadata and results.
+* **Push (notify me)** sends a notification to the devices you registered under [user-settings.md](../../shared-features/menu-bar/user-settings.md "mention"). It tells you when each run has finished. Only you receive it, and the schedule is only saved with it once you have registered at least one device.
 
 What the schedule generates depends on **Always use the latest saved version of this template**. With it on, the schedule points at the saved template, so every run picks the template up as it stands at that moment and later edits are applied automatically. Anything you have changed in the builder but not yet saved to the template is not included, so save before you schedule.
 
@@ -184,7 +185,7 @@ Chart, Flow (Sankey), Table, Score Cards and Progress Bars blocks each start wit
 | Manual             | The values are typed in as a small table. Add a row for each data point, giving it a label and a value, with an optional colour on chart data points and score cards.                                                                                           |
 | Reporting database | The values are read from data CIPP has collected for the tenant each time the report is generated. Pick a **Collection**, then choose what to **Show** (a count of rows or a field's value) and what to show it **Per**. **Only rows where** narrows the rows counted. |
 
-The collections on offer include the tenant's test results alongside its collected data, so a chart or table can summarise test outcomes too.
+The collections on offer include the tenant's test results alongside its collected data, so a chart or table can summarise test outcomes too. The Security Simulations Conditional Access gap analysis is offered as well: **CAGapFindings** lists its policy findings, **CAPersonaCoverage** its persona coverage grid, and **CAPosture** its score and policy counts. These stay empty for a tenant without an Entra ID P1 or P2 licence.
 
 Score card colours and captions, and each progress bar's own target, are only set in **Manual**. Using a data source, each bar is filled by its share of the total.
 

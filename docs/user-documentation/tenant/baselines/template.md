@@ -8,12 +8,17 @@ The editor is where a baseline is given its name, its tenants, and the standards
 
 Leaving the page with unsaved work prompts you to confirm first.
 
+## Overview
+
+{% @storylane/embed subdomain="app" linkValue="av1rymxqugob" url="https://app.storylane.io/share/av1rymxqugob" %}
+
 ## Page Actions
 
-| Button        | Description                                                                                                                                                                                                                                                                                                                     |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Save Baseline | Saves the baseline once you confirm. Greyed out until the three items in **Setup Progress** are complete. After a save you are offered a check of the assigned tenants, which makes no changes and reports its results on the [Alignment](alignment.md) page. Otherwise the schedule picks the baseline up within twelve hours. |
-| Add Stage     | Adds a stage, either empty or as a copy of the stage currently open, including its standards and graduation conditions.                                                                                                                                                                                                         |
+| Button            | Description                                                                                                                                                                                                                                                                                                                     |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Back to Baselines | Returns to [Manage Baselines](templates.md), even when the editor was opened from the Alignment page.                                                                                                                                                                                                                           |
+| Save Baseline     | Saves the baseline once you confirm. Greyed out until the three items in **Setup Progress** are complete. After a save you are offered a check of the assigned tenants, which makes no changes and reports its results on the [Alignment](alignment.md) page. Otherwise the schedule picks the baseline up within twelve hours. |
+| Add Stage         | Adds a stage, either empty or as a copy of the stage currently open, including its standards and graduation conditions. A baseline holds at most 20 stages; once it has 20 the button is greyed out and reads **Maximum of 20 stages reached**.                                                                                 |
 
 ## GitHub Sync
 
@@ -28,6 +33,8 @@ Saving a synced baseline adds these fields to the confirmation.
 
 Saving without pushing keeps your changes in CIPP only, and the repository copy stays out of date until you push it. Where you cannot push to the repository, the next sync replaces your changes if the file changes upstream. To keep a copy that upstream never touches, use **Clone & Edit Baseline** on the [Manage Baselines](templates.md) page.
 
+Importing the baseline again from its repository, for example to take an upstream change, updates it in place. Its stages and standards come from the repository copy, while its **Assigned Tenants**, **Excluded Tenants**, alerting settings, and **Disable Scheduled Runs** stay as they are. If the repository file names tenants of its own, those replace **Assigned Tenants**.
+
 ## Baseline Details
 
 | Field                  | Description                                                                                                                                           |
@@ -37,6 +44,8 @@ Saving without pushing keeps your changes in CIPP only, and the repository copy 
 | Assigned Tenants       | The tenants and tenant groups the baseline applies to. Required before the baseline can be saved.                                                     |
 | Excluded Tenants       | Tenants and tenant groups that are left out even though a group or All Tenants assignment would otherwise include them. An excluded group leaves out every tenant in it. |
 | Disable Scheduled Runs | Stops the baseline running on its schedule. It then runs only when you run it yourself, and deviations are neither detected nor corrected in between. |
+
+When a tenant is onboarded with the option to exclude it from All Tenants standards, it is placed in the **Excluded onboarded tenants** tenant group, and that group is added to **Excluded Tenants** on every baseline assigned to All Tenants. The group is managed by onboarding, so it cannot be edited or deleted from the tenant groups page.
 
 ## Alerting
 
@@ -67,27 +76,31 @@ Each stage has its own tab. Stage 1 always applies to every assigned tenant, so 
 
 A chip next to the stage name shows how many tenants are currently sitting in that stage.
 
-{% hint style="warning" %}
-Keep a baseline to 30 stages or fewer. The editor lets you add more, but beyond 30 the page can stop responding and crash the browser tab.
-{% endhint %}
+Stages after Stage 1 can be reordered with the up and down arrows beside the stage name. A stage keeps its name, standards and graduation conditions when it moves, and the stage numbers are renumbered to match. Stage 1 never moves and nothing can be moved above it, so the up arrow is greyed out on Stage 2 and the down arrow on the last stage.
+
+Saving never moves a tenant forward. Where stages have been removed, reordered or inserted, each tenant keeps only the leading stages it had already reached, and is moved back where the stage it sat in has changed. The move is recorded on the [Alignment](alignment.md) page's Historic View.
 
 ### Graduation Conditions
 
 Add as many conditions as you need. With more than one, a **Condition Logic** field appears and sets whether all of them must match or any one of them is enough. A stage with no conditions can only be advanced into by hand, from the Alignment page.
 
+**Add OR Condition Group** adds another set of conditions, with its own Condition Logic. A tenant advances once it meets any one group. For example, one group can require that the tenant is in a tenant group and that all previous stage items applied successfully, while a second group holds only manual approval, so an operator can still move a tenant forward that does not meet the first group. A tenant outside a required tenant group is only held back when every group requires a group it is not in.
+
 | Condition                                     | Description                                                                                                                        |
 | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | Time in previous stage                        | The tenant has spent a given number of days or weeks in the stage before this one.                                                 |
 | Tenant variable                               | A custom variable on the tenant matches the value you give, compared with equals, not equals, starts with, or does not start with. |
-| Is in tenant group                            | The tenant belongs to the tenant group you choose.                                                                                 |
-| All previous stage items applied successfully | Every standard from the earlier stages reports as compliant for the tenant.                                                        |
+| Is in tenant group                            | The tenant belongs to the tenant group you choose. Where all conditions must match, a tenant outside the group never reaches this stage, so its rollout ends at the stage before. |
+| All previous stage items applied successfully | Every standard from the earlier stages is compliant or accepted for the tenant. A standard the tenant is not licensed for does not hold the tenant back. |
 | Manual approval by an operator                | The tenant waits until an operator advances it from the [Alignment](alignment.md) page.                                            |
 
 ### Standards In This Stage
 
 **Add Standards** opens the catalogue, where standards can be searched by name, description, or benchmark tag, and narrowed by category, impact, the source that recommends them, and compliance tags. The results can be sorted, and shown as cards or as a list.
 
-Each standard added to the stage expands to show its own settings, along with its impact, the Secure Score points it is worth, the benchmarks that recommend it, and the licences a tenant needs before it counts towards scoring. Standards that support it can be added more than once, so the same standard can be configured differently within one stage.
+Each standard added to the stage expands to show its own settings, along with its impact, the Secure Score points it is worth, the benchmarks that recommend it, and the licences a tenant needs before it counts towards scoring. On the **Requires** chip, licences joined by **or** are alternatives, and groups joined by **and** are all needed. A setting marked **Enforced by the standard definition and cannot be changed** is greyed out and shows the value the standard always applies. Standards that support it can be added more than once, so the same standard can be configured differently within one stage. Those standards carry a plus button on their row, with the tooltip **Add another** followed by the standard's name, which adds a further copy to the stage and opens it straight away so you can set it up.
+
+The swap button on a standard's row moves it to another stage of this baseline, keeping its settings. A stage that already holds the same standard is greyed out. The same menu offers **Move to another baseline...** and **Copy to another baseline...**, and the swap button beside a stage's name offers **Move stage to another baseline...** and **Copy stage to another baseline...**. Pick the other baseline, then where the settings go. A single standard can go into one of that baseline's stages, or into a new stage of its own at the end, named after the standard and this baseline. A standard that can only be added once can't go into a stage that already has it. A whole stage always becomes a new stage, at the end unless you choose a stage to place it after, and keeps its name and graduation conditions. A new stage without graduation conditions, such as a single standard's own stage or a copy of Stage 1, always goes at the end, and no tenant moves into it until you add a condition, and the other baseline can't be saved in the editor until you do. Tenants already in that baseline's later stages stay where they are. Tenants assigned to the other baseline get these settings on its next run. A move also removes them from this baseline, while a copy leaves this baseline unchanged. Moving Stage 1 empties it rather than removing it. These options appear once the baseline is saved and another baseline exists, and are greyed out while this baseline has unsaved changes.
 
 Three settings are common to every standard.
 
@@ -95,7 +108,7 @@ Three settings are common to every standard.
 | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Automatically fix this when the setting drifts | Corrects the setting back to its expected value on every run. Left off, the deviation is only reported.                                                                                                                                                     |
 | Alert on new deviation                         | Raises an alert when the setting starts to deviate. No further alert is sent while it stays in **Drift**, however often the check runs. You are alerted again only after the setting is compliant or the deviation is accepted, and it then deviates again. |
-| Alert when remediated                          | Raises an alert whenever automatic fixing corrects the setting.                                                                                                                                                                                             |
+| Alert when remediated                          | Raises an alert when automatic fixing corrects a setting that was not compliant. A setting that is reapplied on every run while already compliant raises no further alert.                                                                                                                                                                                             |
 
 **Set all standards to** applies any one of those settings across every standard in the stage at once.
 
@@ -103,6 +116,20 @@ Three settings are common to every standard.
 
 {% hint style="warning" %}
 Each of these standards has a single result per tenant, however many policies it finds. You are alerted when the first uncovered policy appears. Any policy added or changed after that raises no alert of its own while the earlier ones are still awaiting a decision. To be alerted about new policies, accept every existing uncovered policy on the [Alignment](alignment.md) page, or add a template to the baseline that covers it, so the standard is back to compliant.
+{% endhint %}
+
+**Default Anti-Phishing Policy** also manages who Defender for Office 365 protects from impersonation, on tenants licensed for it. Tenants without that licence ignore these settings. The standard enables mailbox intelligence, so user impersonation protection applies when the sender and recipient are emailing for the first time.
+
+| Setting                             | Description                                                                                                                                                                                                                                                                                                                                                                     |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Users to protect from impersonation | **Keep the tenant's current list**, the default, leaves the policy's list as it is. **All licensed users** protects every enabled, licensed member with a user mailbox, plus the entries in **Users to protect**. External addresses already in the policy, for example outside counsel added in the Defender portal, are kept; internal addresses of people who no longer qualify are removed. **Only the users listed** makes the policy's list exactly **Users to protect**. |
+| Users to protect                    | Used with **All licensed users** or **Only the users listed**. Enter `Display Name;address`, for example `CEO;ceo@contoso.com`. Entries with the same address and different names are supported. A bare address uses the mailbox's display name when available. A tenant list or collection variable such as `%keypeople%` expands to its entries for each tenant. |
+| Custom domains to protect           | Partner or supplier domains, for example `fabrikam.com`. Leave it blank to leave the policy's list as it is. The tenant's own domains are always protected.                                                                                                                                                                                                                       |
+
+Exchange allows 350 protected user entries and 50 custom domains per policy. CIPP stops the standard with an error on the [Alignment](alignment.md) page if a list it manages exceeds its limit or contains an invalid entry or unresolved tenant variable. Under **All licensed users**, if the combined list would exceed 350 entries or either directory cache is more than 48 hours old, CIPP logs a warning and skips the user list update. It still checks and fixes the rest of the policy. The directory caches normally refresh nightly. To empty either list, choose **Keep the tenant's current list** or clear **Custom domains to protect**, then clear the list in the Defender portal.
+
+{% hint style="warning" %}
+With automatic fixing on, **All licensed users** adds eligible user mailboxes and configured entries to the protected user list. It removes other internal entries, including ones added by hand. Before choosing it, check tenants where internal users were added to the list by hand, and use **Only the users listed** or **Keep the tenant's current list** for them. Impersonation detections use the actions set in this standard for every protected user and domain. The default actions quarantine the message. **Delete** removes it.
 {% endhint %}
 
 {% hint style="info" %}

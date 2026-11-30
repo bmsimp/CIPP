@@ -33,11 +33,18 @@ function Add-CIPPScheduledTask {
 
         $Table = Get-CIPPTable -TableName 'ScheduledTasks'
 
+        # Runs of a task queued by a caller without the permission re-check their users at execution.
+        $AllowedPermissions = Get-CippRequestAllowedPermissions
+        $PrivilegedUserRestricted = $null -ne $AllowedPermissions -and $AllowedPermissions -notcontains 'Identity.PrivilegedUser.ReadWrite'
+
         if ($RunNow.IsPresent -and $RowKey) {
             try {
-                $Filter = "PartitionKey eq 'ScheduledTask' and RowKey eq '$($RowKey)'"
+                $Filter = "PartitionKey eq 'ScheduledTask' and RowKey eq '$(ConvertTo-CIPPODataFilterValue -Value $RowKey)'"
                 $ExistingTask = (Get-CIPPAzDataTableEntity @Table -Filter $Filter)
-                $ExistingTask.ScheduledTime = [string][int64](([datetime]::UtcNow) - (Get-Date '1/1/1970')).TotalSeconds
+                if ($PrivilegedUserRestricted) { $ExistingTask | Add-Member -NotePropertyName PrivilegedUserRestricted -NotePropertyValue $true -Force }
+                $Now = [int64](([datetime]::UtcNow) - (Get-Date '1/1/1970')).TotalSeconds
+                $DueSlot = Get-CIPPScheduledTaskNextRun -Recurrence $ExistingTask.Recurrence -ScheduledTime $ExistingTask.ScheduledTime -Due
+                $ExistingTask.ScheduledTime = [string]($DueSlot -gt 0 ? $DueSlot : $Now)
                 $ExistingTask.TaskState = 'Planned'
                 Add-CIPPAzDataTableEntity @Table -Entity $ExistingTask -Force
                 Write-LogMessage -headers $Headers -API 'RunNow' -message "Task $($ExistingTask.Name) scheduled to run now" -Sev 'Info' -Tenant $ExistingTask.Tenant
@@ -59,7 +66,7 @@ function Add-CIPPScheduledTask {
             }
 
             if ($DisallowDuplicateName) {
-                $Filter = "PartitionKey eq 'ScheduledTask' and Name eq '$($Task.Name)' and TaskState ne 'Completed' and TaskState ne 'Failed'"
+                $Filter = "PartitionKey eq 'ScheduledTask' and Name eq '$($Task.Name -replace "'", "''")' and TaskState ne 'Completed' and TaskState ne 'Failed'"
                 $ExistingTask = (Get-CIPPAzDataTableEntity @Table -Filter $Filter)
                 if ($ExistingTask) {
                     return "Error - A scheduled task named '$($Task.Name)' already exists and was not created again."
@@ -68,34 +75,14 @@ function Add-CIPPScheduledTask {
 
             $RequestedCommand = $task.Command.value ?? $task.Command
 
-            # Validate the command exists — on HttpOnly workers sibling modules aren't loaded,
-            # so import them temporarily for validation (actual execution runs on activity workers)
-            $Command = Get-Command $RequestedCommand -ErrorAction SilentlyContinue
-            $ImportedModules = [System.Collections.Generic.List[string]]::new()
-            if (-not $Command) {
-                try {
-                    foreach ($SiblingModule in @('CIPPStandards', 'CIPPAlerts', 'CIPPTests', 'CIPPDB', 'CippExtensions', 'CIPPActivityTriggers')) {
-                        if (-not (Get-Module -Name $SiblingModule)) {
-                            Import-Module $SiblingModule -ErrorAction SilentlyContinue
-                            if (Get-Module -Name $SiblingModule) {
-                                $ImportedModules.Add($SiblingModule)
-                            }
-                        }
-                    }
-                    $Command = Get-Command $RequestedCommand -ErrorAction SilentlyContinue
-                } finally {
-                    foreach ($Imported in $ImportedModules) {
-                        Remove-Module $Imported -ErrorAction SilentlyContinue
-                    }
-                }
-            }
+            $Command = Resolve-CIPPCommand -Name $RequestedCommand
 
             if (!$Command) {
                 Write-LogMessage -headers $Headers -API 'ScheduledTask' -message "Blocked attempt to schedule non-existent command: $RequestedCommand" -Sev 'Warning'
                 return "Error - The command '$RequestedCommand' does not exist and cannot be scheduled."
             }
 
-            if ($Command.Module -notin @('CIPPCore', 'CIPPAlerts', 'CIPPStandards', 'CIPPTests', 'CIPPDB', 'CippExtensions', 'CIPPActivityTriggers')) {
+            if ($Command.ModuleName -notin @('CIPPCore', 'CIPPAlerts', 'CIPPStandards', 'CIPPBaselines', 'CIPPTests', 'CIPPDB', 'CippExtensions', 'CIPPActivityTriggers')) {
                 Write-LogMessage -headers $Headers -API 'ScheduledTask' -message "Blocked attempt to schedule command from unauthorized module: $($Command.ModuleName)\$RequestedCommand" -Sev 'Warning'
                 return "Error - The command '$RequestedCommand' is not permitted to run as a scheduled task."
             }
@@ -105,9 +92,19 @@ function Add-CIPPScheduledTask {
                 return "Error - The command '$RequestedCommand' is not permitted to run as a scheduled task."
             }
 
-            $propertiesToCheck = @('Webhook', 'Email', 'PSA')
+            $propertiesToCheck = @('Webhook', 'Email', 'PSA', 'Push')
             $PostExecutionObject = ($propertiesToCheck | Where-Object { $task.PostExecution.$_ -eq $true })
             $PostExecution = $PostExecutionObject ? @($PostExecutionObject -join ',') : ($Task.PostExecution.value -join ',')
+            # Push goes to the creating user's own devices, so a task asking for it from a user with
+            # none registered would silently notify nobody. Refuse up front; the Preferences page is
+            # where they enrol. Headers are absent for system-created tasks, which never ask for Push.
+            if ($PostExecution -match '(^|,)Push(,|$)' -and $Headers.'x-ms-client-principal') {
+                $PushUser = ([System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String($Headers.'x-ms-client-principal')) | ConvertFrom-Json).userDetails
+                $PushTable = Get-CIPPTable -TableName 'PushSubscriptions'
+                if (-not (Get-CIPPAzDataTableEntity @PushTable -Filter "PartitionKey eq '$(ConvertTo-CIPPODataFilterValue -Value $PushUser)'" -First 1)) {
+                    return 'Error - Push (notify me) was selected but you have no push notification devices registered. Enable notifications under Preferences > Push Notifications first, or remove Push from the post execution actions.'
+                }
+            }
             $Parameters = [System.Collections.Hashtable]@{}
             foreach ($Key in $task.Parameters.PSObject.Properties.Name) {
                 $Param = $task.Parameters.$Key
@@ -127,7 +124,7 @@ function Add-CIPPScheduledTask {
                     Write-Information "Converted $Key to PSObject $($Parameters[$Key] | ConvertTo-Json -Compress)"
                 } elseif ($Param -is [System.Object[]] -and -not ($Param -is [string])) {
                     Write-Information "Parameter $Key is an enumerable object"
-                    $Param = $Param | ForEach-Object {
+                    $Param = @($Param | ForEach-Object {
                         if ($null -eq $_) {
                             # Skip null entries
                             return
@@ -139,7 +136,7 @@ function Add-CIPPScheduledTask {
                         } else {
                             $_
                         }
-                    } | Where-Object { $null -ne $_ }
+                    } | Where-Object { $null -ne $_ })
                     $Parameters[$Key] = $Param
                 } else {
                     Write-Information "Parameter $Key is a simple value"
@@ -238,6 +235,15 @@ function Add-CIPPScheduledTask {
                 $Parameters.Remove($TenantParamName)
             }
 
+            if ($PrivilegedUserRestricted -and $tenantFilter -ne 'AllTenants' -and $originalTenantFilter.type -ne 'Group') {
+                try {
+                    $Targets = @(Get-CIPPPrivilegedUserTaskTarget -Command $RequestedCommand -Parameters $Parameters -TenantFilter $tenantFilter)
+                    if ($Targets.Count -gt 0) { Assert-CippPrivilegedUserAccess -TenantFilter $tenantFilter -UserId $Targets -Enforce }
+                } catch {
+                    return "Error - $($_.Exception.Message)"
+                }
+            }
+
             $Parameters = ($Parameters | ConvertTo-Json -Depth 10 -Compress)
             if ($Parameters -eq 'null') { $Parameters = '' }
 
@@ -263,11 +269,16 @@ function Add-CIPPScheduledTask {
                 PsaTicketStrategy    = [string]($task.PsaTicketStrategy.value ?? $task.PsaTicketStrategy)
                 PsaTicketPriority    = [string]($task.PsaTicketPriority.value ?? $task.PsaTicketPriority)
                 PsaTicketId          = [string]($task.PsaTicketId.value ?? $task.PsaTicketId)
+                AlertReNotify        = [string]$task.AlertReNotify -eq 'True'
             }
 
 
             if ($task.Tag) {
                 $entity['Tag'] = [string]$task.Tag
+            }
+
+            if ($PrivilegedUserRestricted) {
+                $entity['PrivilegedUserRestricted'] = $true
             }
 
             if ($Task.RowKey) {
