@@ -1,6 +1,6 @@
 # Have I Been Pwned?
 
-The Have I Been Pwned integration lets CIPP check tenant domains and individual accounts against the Have I Been Pwned breach database, surfacing compromised credentials found in public breaches and dark web dumps. Results are available on demand through the breach lookup tools, and can be raised automatically as alerts.
+The Have I Been Pwned integration lets CIPP check individual email addresses against the Have I Been Pwned breach database. The key is used only when an email address is entered on [breach-lookup.md](../../tools/dark-web-tools/breach-lookup.md "mention"). Tenant-wide and domain breach searches use CyberDrain's breach feed instead, and work whether or not a key is configured.
 
 ## Settings
 
@@ -39,7 +39,7 @@ Paste your HIBP key into the key field. Leave it blank if you are relying on the
 {% step %}
 ### Save and test
 
-Select **Submit**, then select **Test**. The test queries your HIBP subscription status, so a successful result confirms both that the key is valid and that the subscription behind it is active. Any failure is reported with the underlying error.
+Select **Submit**, then select **Test**. The test only checks your HIBP subscription status, so a successful result confirms that the key is valid and the subscription behind it is active. It does not run a breach search, and it says nothing about whether Tenant Breach Lookup will return results. Any failure is reported with the underlying error.
 {% endstep %}
 {% endstepper %}
 
@@ -53,20 +53,21 @@ The button clears the key immediately, without a confirmation prompt. It also re
 
 ## Where Breach Data Is Used
 
-Breach data reaches CIPP in two ways, on demand from the lookup pages and on a schedule from the breach alert, which is worth knowing when troubleshooting.
+Only one feature calls Have I Been Pwned. The others use CyberDrain's breach feed, which needs no key and no domain registration, and whose results will not necessarily match a domain search in your own Have I Been Pwned subscription.
 
-| Feature              | Description                                                                                                                                                                 |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Tenant Breach Lookup | Runs a breach search across every domain in the selected tenant and stores the results for later viewing.                                                                   |
-| Breach Lookup        | Checks a single email address or domain on demand.                                                                                                                          |
-| Breach alert         | The **Alert on (new) potentially breached passwords** alert runs a tenant breach search on its schedule and raises an alert when new breaches are found since the last run. |
+| Feature | Source | Description |
+| --- | --- | --- |
+| Breach Lookup, email address | Have I Been Pwned | Checks a single email address on demand, using the key configured here. |
+| Breach Lookup, domain | CyberDrain's breach feed | Checks a single domain on demand. |
+| Tenant Breach Lookup | CyberDrain's breach feed | Runs a breach search across every domain in the selected tenant and stores the results for later viewing. |
+| Breach alert | CyberDrain's breach feed | The **Alert on (new) potentially breached passwords** alert runs a tenant breach search on its schedule and raises an alert when new breaches are found since the last run. |
 
 {% hint style="info" %}
 A tenant breach search runs as a background job and can take up to 24 hours to complete, so the confirmation message means the search has been queued rather than finished. Results appear on the Tenant Breach Lookup page once available.
 {% endhint %}
 
 {% hint style="warning" %}
-Have I Been Pwned rate-limits API requests according to your subscription tier. Where a lookup is rate-limited, CIPP reports this rather than failing outright, and the request needs retrying after the wait period. Accounts with no breach history return no results rather than an error, so an empty result is a genuine answer.
+Have I Been Pwned rate-limits API requests according to your subscription tier. Where an email lookup is rate-limited, CIPP reports this rather than failing outright, and the request needs retrying after the wait period. Accounts with no breach history return no results rather than an error, so an empty result is a genuine answer.
 {% endhint %}
 
 {% include "../../../../.gitbook/includes/feature-request.md" %}

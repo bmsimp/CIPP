@@ -2,6 +2,12 @@
 
 This page lists the accounts in the selected tenant that appear in known data breaches, along with the credentials exposed. Results come from a background search that you start from this page, so the table shows what was found the last time a search ran rather than a live lookup.
 
+Results come from CyberDrain's breach feed, not from Have I Been Pwned. The search checks each domain in the tenant against that feed, so the [have-i-been-pwned.md](../../cipp/integrations/have-i-been-pwned.md "mention") API key and its **Test** button have no effect on this page, and no domain needs registering or verifying anywhere first.
+
+{% hint style="info" %}
+Because the source is different, the accounts and counts here will not necessarily match a domain search in your own Have I Been Pwned subscription. An empty table after a completed search means the feed holds no records for the tenant's domains, not that something is misconfigured.
+{% endhint %}
+
 {% hint style="danger" %}
 The **Password** column contains credentials exposed in a breach, in the clear. Treat this page as sensitive: anyone who can view it can read those passwords. Where an account appears here and the password is still in use anywhere, reset it and check for reuse across other services rather than only in Microsoft 365.
 {% endhint %}
@@ -14,7 +20,7 @@ The **Password** column contains credentials exposed in a breach, in the clear. 
 
 Opens a confirmation dialog naming the tenant the search will run against. Selecting **Run Breach Search** queues the job and returns straight away, it does not wait for results.
 
-The search collects every domain registered in the tenant and checks each one for breached accounts. Results are written back per domain as they are found.
+The search collects every domain registered in the tenant and checks each one against CyberDrain's breach feed for breached accounts. Results are written back per domain as they are found.
 
 </details>
 

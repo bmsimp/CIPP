@@ -12,10 +12,15 @@ This page is in beta and may not always give expected results.
 
 Enter an **Email address or domain name** and select **Check**.
 
-The two inputs are answered differently. An address containing `@` is checked against Have I Been Pwned directly and returns the full breach record for each breach the account appears in. A bare domain is checked against CIPP's breach service instead, which returns the breaches associated with that domain.
+The two inputs go to different sources:
+
+| Input | Source | What comes back |
+| --- | --- | --- |
+| An email address (anything containing `@`) | Have I Been Pwned | The full breach record for each breach the account appears in. |
+| A bare domain | CyberDrain's breach feed, the same source [tenant-breach-lookup.md](tenant-breach-lookup.md "mention") uses | The breaches associated with that domain. Have I Been Pwned is not used, so the API key has no effect on domain lookups. |
 
 {% hint style="info" %}
-Looking up an email address requires a [have-i-been-pwned.md](../../cipp/integrations/have-i-been-pwned.md "mention") API key on your instance. Where no key is configured, the lookup fails with a connection error rather than returning an empty result. CyberDrain hosted tenants receive a complimentary key. Be sure to enable the integration to leverage the full functionality of this lookup.
+Looking up an email address uses the [have-i-been-pwned.md](../../cipp/integrations/have-i-been-pwned.md "mention") API key. On CyberDrain hosted CIPP, leaving the key blank uses the shared hosted key instead. On a self-hosted instance with no key configured, an email lookup fails with a connection error rather than returning an empty result.
 {% endhint %}
 
 ## Results
