@@ -24,7 +24,7 @@ Select a [JIT Role Template](../../../../identity/administration/jit-admin/role-
 {% step %}
 ### (Optional) Allowed Tenants
 
-Select the tenants that you want this role to have access to. If you select `AllTenants` you will be given the option to select any blocked tenants if a restrictive list is easier to manage.
+Select the tenants that you want this role to have access to. If you select `AllTenants` you will be given the option to select any blocked tenants if a restrictive list is easier to manage. The role is not saved while either list holds an entry that matches no tenant or tenant group CIPP knows about, and the result message names those entries.
 
 {% hint style="info" %}
 Templates are shared across every tenant, so a role limited to particular tenants, through a list of allowed tenants or any blocked tenants, can create new templates but cannot change or remove existing ones. Only a role that reaches every tenant can.
@@ -78,9 +78,11 @@ Permissions are defined in one of two modes, chosen with the **Simple (patterns)
 
 **Simple (patterns)** takes an **Include** list of patterns that grant access and an **Exclude** list that denies anything matching, with exclusions always winning, the same arrangement the built-in roles use. Patterns match permission names in the form `Category.Object.Level` and `*` matches anything, so `Identity.*.Read` grants read access to everything under Identity. **Start from a built-in role** fills both lists with an existing role's patterns as a starting point, and the **Live result** panel shows how many permissions each pattern matches so an ineffective pattern is easy to spot.
 
-**Advanced (per-category)** lists the categories individually, where you select whether the custom role will have `None`, `Read`, or `Read/Write` access to each. Use the Information icon next to each category to display the CIPP API endpoints included in each category.
+**Advanced (per-category)** lists the categories individually, where you select whether the custom role will have `None`, `Read`, or `Read/Write` access to each. Use the Information icon next to each category to display the CIPP API endpoints included in each category. A role defined this way grants only the categories that existed when you saved it, so review it after a CIPP update adds new categories.
 
 `CIPP.Core.Read` is the minimum needed to sign in and is added to every role automatically. It covers the dashboard and the lookups shared by every page, and nothing more: the Logbook, Report Builder, breach lookups and IP Database each have their own permission under `CIPP`, as does the Template Library, which also covers the **Catalog** page. This means a role that should only sign in and work in one area can leave those out.
+
+`Identity.PrivilegedUser.ReadWrite` is needed for sensitive actions on users who hold a privileged Entra role: resetting passwords, changing authentication methods, sign-in and session actions, deleting and restoring, changing sensitive properties, offboarding and BEC remediation. A role counts whether it is held directly, through a group, or as a PIM eligibility, and in a partner tenant the AdminAgents and HelpdeskAgents groups and GDAP groups count too. Without the permission those actions are refused for privileged users, and bulk edits, multi-user offboarding and backup restores skip them and carry on with everyone else.
 
 {% hint style="warning" %}
 Note that when creating a custom role to layer with the base role, any permission that you do not define will be evaluated as if you had selected `None`. If you want to preserve the functionality of the base role, be sure to select an option for every category.

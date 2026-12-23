@@ -4,7 +4,7 @@ description: View and amend the settings for your CIPP instance.
 
 # Application Settings
 
-The General tab of the application settings brings together the instance-wide controls for your CIPP deployment: version information, password generation, DNS resolution, domain analyser exclusions, caching, backups, retention periods, JIT admin limits and approval, the default BEC containment actions, and baseline expiry limits. Each card operates independently and saves on its own, so there is no single submit action for the page.
+The General tab of the application settings brings together the instance-wide controls for your CIPP deployment: version information, password generation, DNS resolution, domain analyser exclusions, mail providers, caching, backups, retention periods, JIT admin limits and approval, the default BEC containment actions, and baseline expiry limits. Each card operates independently and saves on its own, so there is no single submit action for the page.
 
 ## Version
 
@@ -68,9 +68,15 @@ A set of common service domains, such as those used by email signature services 
 The list applies to every tenant, so only users whose role reaches every tenant can change it.
 {% endhint %}
 
+## Mail Providers
+
+Shows how many mail providers CIPP can detect, for example **14 providers**. Mail providers are how the [domains-analyser](../../tenant/standards/domains-analyser/ "mention") recognises a domain's mail service from its DNS records.
+
+Selecting **Configure** opens the [mail-providers.md](mail-providers.md "mention") page, where you can add, override and test mail providers.
+
 ## Cache
 
-Clears the cached data CIPP holds, including the tenant list and analyser results.
+Clears the cached data CIPP holds, including the tenant list and analyser results, and then queues a refresh of every tenant. Clearing the cache requires the `CIPP.AppSettings.ReadWrite` permission on a role that covers all tenants.
 
 Selecting **Clear Cache** opens a confirmation dialog with one option.
 
@@ -129,34 +135,21 @@ A download link expires after the retention period that applied when its email w
 
 ## JIT Admin Settings
 
-Caps how long a Just-In-Time admin account created through CIPP may remain active, which stops technicians from provisioning long-lived privileged accounts, and can require JIT Admin requests to be approved before they are carried out.
+Shows the current limits on Just-In-Time admin accounts as two chips: the maximum duration, or **No maximum duration**, and whether approval is on together with how many approval rules there are, for example **Approval on, 2 rules**, or **Approval off**.
 
-| Field                       | Description                                                                                                                                                                                             |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Maximum Duration (ISO 8601) | The longest duration a JIT admin account may be granted. Presets range from 1 hour to 30 days, and a custom ISO 8601 duration such as `PT6H` or `P21D` can be typed directly. Leave empty for no limit. |
-| Require approval for JIT Admin requests | Holds JIT Admin requests until they are approved, instead of carrying them out straight away. The fields below appear when this is on. |
-| Tenants that need approval  | The tenants and tenant groups where approval applies. A request in any other tenant goes ahead as before. Tenant groups are checked when each request is made, so a tenant added to a static group later is covered too; a dynamic group picks up a newly matching tenant at its next scheduled membership refresh. If a selected group is deleted, every request needs approval until the group is removed here. Leave empty to require approval in every tenant. |
-| Roles that need approval    | The Entra ID directory roles that trigger approval. A request including any of them, in a tenant that needs approval, needs approval, and a request without them goes ahead as before. Leave empty to require approval for every request, including one that only adds groups. |
-| Approver roles              | The CIPP roles, built-in or custom, whose users can approve or reject requests. Required when approval is on. |
-| Approvals required          | How many different approvers must approve a request before it is carried out. Defaults to 1.                    |
-
-Select **Save Settings** to apply. The maximum duration applies to all tenants, and approval to the tenants selected above. Any attempt to create a JIT admin account exceeding the maximum duration is rejected.
-
-{% hint style="info" %}
-Custom values must be valid ISO 8601 durations, so use forms such as `PT1H`, `P1D` or `P28D`. An invalid value prevents the card from saving.
-{% endhint %}
-
-When approval is on, a request is never approved by the person who submitted it, and a single rejection ends it. Each approver gets an email about a new request, and the requester gets one with the decision. Every event also goes to the [notifications.md](notifications.md "mention") settings, and on the new CIPP infrastructure approvers also get a push on any device they have registered. Requests are approved and rejected on the [Requests](../../identity/administration/jit-admin/requests.md) tab of JIT Admin, which describes the whole flow.
-
-{% hint style="warning" %}
-If the technicians who request JIT Admin access also hold an approver role, they can approve each other's requests, though never their own. Choose approver roles held by the people who should sign off on elevated access.
-{% endhint %}
+Selecting **Configure** opens the [jit-admin.md](jit-admin.md "mention") page, where the maximum duration is set and approval rules choose which JIT Admin requests need approving, by whom, and how many times.
 
 ## BEC Remediation Defaults
 
 Shows how many of the business email compromise containment actions are switched on by default, for example **6 of 21 actions on by default**. The defaults decide which actions start selected when a compromised user is contained, and which run when a user is contained automatically.
 
 Selecting **Configure** opens the [bec-remediation.md](bec-remediation.md "mention") page, where each action is switched on or off.
+
+## User Preference Defaults
+
+Shows how many settings are enforced for all users, for example **1 of 4 settings enforced**.
+
+Selecting **Configure** opens the [user-defaults.md](user-defaults.md "mention") page, where the default preferences for everyone are set and individual settings can be enforced.
 
 ## Baseline Deviation & Override Expiry
 

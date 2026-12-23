@@ -63,6 +63,28 @@ export const renderExpectedValue = (template, values) => {
   return template
 }
 
+// Adds a copy of one standard to another stage; the source stays. A multi-instance
+// standard gets a fresh instance id, a single-instance one keeps its name (a later stage
+// reconfigures it, as the engine expects).
+export const copyStandardToStage = (stages, targetIndex, instanceKey, config, multiple) => {
+  const baseName = instanceKey.split('#')[0]
+  const copyKey = multiple
+    ? `${baseName}#${globalThis.crypto?.randomUUID?.().slice(0, 8) ?? Math.random().toString(36).slice(2, 10)}`
+    : instanceKey
+  return stages.map((stage, index) =>
+    index === targetIndex
+      ? {
+          ...stage,
+          standards: [...stage.standards, copyKey],
+          standardConfigs: {
+            ...stage.standardConfigs,
+            [copyKey]: { ...config, instance: copyKey },
+          },
+        }
+      : stage
+  )
+}
+
 // One standard inside a stage: summary row with state chips, details with the standard's
 // configurable variables (from the V3 definition), the per-delta action posture, and a live
 // preview of the expected value the engine will enforce.
@@ -74,6 +96,7 @@ export const CippBaselineStandardItem = ({
   onRemove,
   onAddInstance,
   onMove,
+  onCopy,
   moveTargets = [],
   // { onOpen(instanceKey, mode), blockedReason } when the standard can go to another saved baseline.
   otherBaseline,
@@ -146,10 +169,20 @@ export const CippBaselineStandardItem = ({
   const remediateEnabled = watched?.remediateEnabled ?? false
   const alertEnabled = watched?.alertEnabled ?? true
   const alertOnRemediate = watched?.alertOnRemediate ?? false
-  const renderedExpected = renderExpectedValue(
-    standard.expected,
-    watched?.variables
-  )
+  // A blank value previews as its default, as the engine runs it.
+  const renderedExpected = renderExpectedValue(standard.expected, {
+    ...watched?.variables,
+    ...Object.fromEntries(
+      Object.entries(standard.variables ?? {}).flatMap(([key, definition]) => {
+        const value = watched?.variables?.[key]
+        const fallback = definition.default ?? definition.recommended
+        const blank = value === undefined || value === null || value === ''
+        return blank && definition.omitWhenBlank !== true && fallback !== undefined
+          ? [[key, fallback]]
+          : []
+      })
+    ),
+  })
 
   const recommendedEntries = variableEntries.filter(
     ([, definition]) =>
@@ -280,7 +313,7 @@ export const CippBaselineStandardItem = ({
                 </IconButton>
               </Tooltip>
             )}
-            {((onMove && moveTargets.length > 0) || otherBaseline) && (
+            {(((onMove || onCopy) && moveTargets.length > 0) || otherBaseline) && (
               <>
                 <Tooltip title="Move or copy...">
                   <IconButton
@@ -315,7 +348,22 @@ export const CippBaselineStandardItem = ({
                         : target.label}
                     </MenuItem>
                   ))}
-                  {otherBaseline && onMove && moveTargets.length > 0 && <Divider />}
+                  {onCopy &&
+                    moveTargets.map((target) => (
+                      <MenuItem
+                        key={`copy-${target.index}`}
+                        disabled={target.disabled && standard.multiple !== true}
+                        onClick={() => {
+                          setMoveAnchor(null)
+                          onCopy(fieldBase, target.index)
+                        }}
+                      >
+                        {target.disabled && standard.multiple !== true
+                          ? `Copy to ${target.label} (already in this stage)`
+                          : `Copy to ${target.label}`}
+                      </MenuItem>
+                    ))}
+                  {otherBaseline && (onMove || onCopy) && moveTargets.length > 0 && <Divider />}
                   {otherBaseline &&
                     [
                       { mode: 'move', label: 'Move to another baseline...' },

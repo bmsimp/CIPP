@@ -140,6 +140,7 @@ export const CippTranslations = {
   street: 'Street',
   technicalNotificationMails: 'Technical Notification Mails',
   onPremisesSyncEnabled: 'On Premises Sync Enabled',
+  isHardDeleteProtectionEnabled: 'Hard Deletion Protection',
   onPremisesLastSyncDateTime: 'On Premises Last Sync Date Time',
   onPremisesLastPasswordSyncDateTime:
     'On Premises Last Password Sync Date Time',
@@ -169,6 +170,7 @@ export const CippTranslations = {
   FromIP: 'From IP',
   ToIP: 'To IP',
   'info.logoUrl': 'Logo',
+  'manager.displayName': 'Manager',
   'commitmentTerm.renewalConfiguration.renewalDate': 'Renewal Date',
   storageUsedInBytes: 'Storage Used',
   packageSizeInBytes: 'Package Size',
@@ -235,4 +237,11 @@ export const CippTranslations = {
   rbacGroupNames: 'Device Groups',
   rbacGroupIds: 'Device Group IDs',
   expirationTime: 'Expires',
+  // Copilot cost management
+  periodLimitText: 'Monthly Limit',
+  perUserLimitText: 'Per-User Limit',
+  consumedQuantity: 'Credits Used',
+  billingProvisioning: 'Billing Setup',
+  sessionCount: 'Sessions',
+  enabledServices: 'Governed Services',
 }

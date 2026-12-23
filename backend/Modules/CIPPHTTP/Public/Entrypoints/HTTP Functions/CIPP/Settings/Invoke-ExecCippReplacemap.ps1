@@ -27,10 +27,7 @@ function Invoke-ExecCippReplacemap {
             $GroupNames = @{}
             foreach ($Group in @(Get-CIPPAzDataTableEntity @GroupTable -Filter "PartitionKey eq 'TenantGroup'")) { $GroupNames["group:$($Group.RowKey)"] = $Group.Name }
 
-            $TenantLookup = @{}
-            foreach ($KnownTenant in (Get-Tenants -IncludeAll)) {
-                if ($KnownTenant.customerId) { $TenantLookup[$KnownTenant.customerId] = $KnownTenant }
-            }
+            $TenantLookup = Get-CIPPTenantLookup -Tenants (Get-Tenants -IncludeAll)
 
             # The table stores one row per tenant, but a variable name is the unit an operator thinks in
             # - the same %wallpaperpath% deployed to many tenants - so group by name.
@@ -44,6 +41,8 @@ function Invoke-ExecCippReplacemap {
                 $IsGlobal = $Row.PartitionKey -eq 'AllTenants'
                 $IsGroup = $Row.PartitionKey -like 'group:*'
                 $KnownTenant = if ($IsGlobal -or $IsGroup) { $null } else { $TenantLookup[$Row.PartitionKey] }
+                # A tenant removed from CIPP leaves its variables behind; they are never used.
+                $Removed = -not $IsGlobal -and -not $IsGroup -and -not $KnownTenant
 
                 $ByName[$Row.RowKey].Add([pscustomobject]@{
                         Scope        = if ($IsGlobal) { 'Global' } elseif ($IsGroup) { 'Group' } else { 'Tenant' }
@@ -63,12 +62,14 @@ function Invoke-ExecCippReplacemap {
                         Value        = $Row.Value
                         VariableType = if ([string]::IsNullOrWhiteSpace($Row.VariableType)) { 'string' } else { $Row.VariableType }
                         Description  = $Row.Description
+                        Removed      = $Removed
                     })
             }
 
             $Usage = foreach ($Name in ($ByName.Keys | Sort-Object)) {
                 $Definitions = @($ByName[$Name] | Sort-Object -Property @{ Expression = { @('Global', 'Group', 'Tenant').IndexOf($_.Scope) } }, TenantName)
-                $Types = @($Definitions | ForEach-Object { $_.VariableType } | Sort-Object -Unique)
+                $InUse = @($Definitions.Where({ -not $_.Removed }))
+                $Types = @($InUse | ForEach-Object { $_.VariableType } | Sort-Object -Unique)
                 $GlobalDefinition = $Definitions | Where-Object { $_.Scope -eq 'Global' } | Select-Object -First 1
 
                 [pscustomobject]@{
@@ -80,10 +81,10 @@ function Invoke-ExecCippReplacemap {
                     SuggestedType   = if ($GlobalDefinition) {
                         $GlobalDefinition.VariableType
                     } else {
-                        ($Definitions | Group-Object VariableType | Sort-Object Count -Descending | Select-Object -First 1).Name
+                        ($InUse | Group-Object VariableType | Sort-Object Count -Descending | Select-Object -First 1).Name
                     }
                     HasGlobal       = [bool]$GlobalDefinition
-                    TenantCount     = @($Definitions | Where-Object { $_.Scope -eq 'Tenant' }).Count
+                    TenantCount     = @($InUse | Where-Object { $_.Scope -eq 'Tenant' }).Count
                     GroupCount      = @($Definitions | Where-Object { $_.Scope -eq 'Group' }).Count
                     # The same name typed differently in different tenants substitutes differently in
                     # each, which is drift worth surfacing rather than silently reconciling.
@@ -120,6 +121,10 @@ function Invoke-ExecCippReplacemap {
             # ensure we use a consistent id for the table storage
             $Tenant = Get-Tenants -TenantFilter $TenantId
             $customerId = $Tenant.customerId
+            # Variables left behind by a tenant removed from CIPP can only be deleted by users with access to all tenants.
+            if (-not $customerId -and $Action -eq 'Delete' -and (Test-CIPPAccess -Request $Request -TenantList) -contains 'AllTenants') {
+                $customerId = $TenantId
+            }
         }
 
         if (!$customerId) {
@@ -242,11 +247,11 @@ function Invoke-ExecCippReplacemap {
                 $TrimmedValue = ([string]$VariableValue).Trim()
                 switch ($VariableType) {
                     'integer' {
-                        $Parsed = [long]0
-                        if (-not [long]::TryParse($TrimmedValue, [ref]$Parsed)) {
+                        $Parsed = [decimal]0
+                        if (-not [decimal]::TryParse($TrimmedValue, [System.Globalization.NumberStyles]::Float, [cultureinfo]::InvariantCulture, [ref]$Parsed)) {
                             return ([HttpResponseContext]@{
                                     StatusCode = [HttpStatusCode]::BadRequest
-                                    Body       = @{ Results = "Variable '$VariableName' is typed as integer, but '$VariableValue' is not a whole number." }
+                                    Body       = @{ Results = "Variable '$VariableName' is typed as a number, but '$VariableValue' is not a number." }
                                 })
                         }
                     }
@@ -341,14 +346,46 @@ function Invoke-ExecCippReplacemap {
             }
         }
 
+        # Dynamic tenant groups with a rule on this variable are re-evaluated now instead of at the next
+        # scheduled run. Group variables are skipped: dynamic rules never read them.
+        if ($Action -in @('AddEdit', 'Delete') -and $StatusCode -eq [HttpStatusCode]::OK -and $customerId -notlike 'group:*') {
+            try {
+                $GroupTable = Get-CIPPTable -tablename 'TenantGroups'
+                $DynamicGroups = Get-CIPPAzDataTableEntity @GroupTable -Filter "PartitionKey eq 'TenantGroup' and GroupType eq 'dynamic'" -Property 'PartitionKey', 'RowKey', 'DynamicRules' -ErrorAction Stop
+                $AffectedGroups = @(foreach ($Group in $DynamicGroups) {
+                        if (-not $Group.DynamicRules) { continue }
+                        # An unreadable rule set on one group must not stop the others from updating
+                        try { $Rules = @($Group.DynamicRules | ConvertFrom-Json -ErrorAction Stop) } catch { continue }
+                        foreach ($Rule in $Rules) {
+                            if ($Rule.property -eq 'customVariable' -and ($Rule.value.variableName.value ?? $Rule.value.variableName) -eq $VariableName) {
+                                $Group.RowKey
+                                break
+                            }
+                        }
+                    })
+                if ($AffectedGroups) {
+                    # A tenant's own variable can only move that tenant; a global one can move any.
+                    $null = Start-TenantDynamicGroupOrchestrator -GroupId $AffectedGroups -TenantFilter $(if ($customerId -ne 'AllTenants') { $customerId })
+                    $Body.Results = "$($Body.Results). Dynamic tenant groups using this variable will be updated in the background."
+                    Write-LogMessage -headers $Headers -API $APIName -tenant $customerId -message "Queued $($AffectedGroups.Count) dynamic tenant group(s) for re-evaluation after a change to variable '$VariableName'" -Sev 'Info'
+                }
+            } catch {
+                $Body.Results = "$($Body.Results). Dynamic tenant groups using this variable could not be updated now and will follow at the next scheduled run."
+                Write-LogMessage -headers $Headers -API $APIName -tenant $customerId -message "Variable '$VariableName' was changed, but its dynamic tenant groups could not be queued for re-evaluation: $($_.Exception.Message)" -Sev 'Error' -LogData (Get-CippException -Exception $_)
+            }
+        }
+
         return ([HttpResponseContext]@{
                 StatusCode = $StatusCode
                 Body       = $Body
             })
     } catch {
+        $ErrorMsg = "Failed to process the variables request: $($_.Exception.Message)"
+        $ErrorStatus = Get-CippErrorStatusCode -ErrorRecord $_
+        Write-LogMessage -headers $Headers -API $APIName -tenant ($customerId ?? 'Global') -message $ErrorMsg -Sev ([int]$ErrorStatus -ge 500 ? 'Error' : 'Warning') -LogData (Get-CippException -Exception $_)
         return ([HttpResponseContext]@{
-                StatusCode = Get-CippErrorStatusCode -ErrorRecord $_
-                Body       = @{ Results = "Failed to process the variables request: $($_.Exception.Message)" }
+                StatusCode = $ErrorStatus
+                Body       = @{ Results = $ErrorMsg }
             })
     }
 }

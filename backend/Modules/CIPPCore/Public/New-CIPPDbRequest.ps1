@@ -33,7 +33,8 @@ function New-CIPPDbRequest {
         nothing measurable — do not reintroduce divergence to save a branch.
 
         Unparseable rows are skipped rather than thrown, matching the -ErrorAction SilentlyContinue
-        on the ConvertFrom-Json this replaced. A row whose Data is a JSON array returns object[],
+        on the ConvertFrom-Json this replaced. Running out of memory is not a bad row: it stops the
+        read with an OutOfMemoryException, so callers never grade partial data. A row whose Data is a JSON array returns object[],
         which PowerShell unrolls into the output stream — the same shape the old pipeline produced.
 
         Without -Fields the parser alone is modestly faster and allocates less, but retains the
@@ -94,12 +95,17 @@ function New-CIPPDbRequest {
         }
         $CacheNow = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
         $CachedTenant = $script:CIPPDbRequestTenantCache[$TenantFilter]
-        if ($CachedTenant -and ($CacheNow - $CachedTenant.Timestamp) -lt 300) {
+        # The cache is shared by every request on this worker, so a scoped caller only reuses an entry for a tenant it may see.
+        # Plain assignment: an if-expression unwraps an empty (deny-all) scope to $null, which reads as unrestricted.
+        $Scope = $null
+        if ($script:CippAllowedTenantsStorage) { $Scope = $script:CippAllowedTenantsStorage.Value }
+        if ($CachedTenant -and ($CacheNow - $CachedTenant.Timestamp) -lt 300 -and ($null -eq $Scope -or $Scope -contains $CachedTenant.CustomerId)) {
             $Tenant = $CachedTenant.DefaultDomain
         } else {
-            $Tenant = (Get-Tenants -TenantFilter $TenantFilter).defaultDomainName
+            $ResolvedTenant = @(Get-Tenants -TenantFilter $TenantFilter)[0]
+            $Tenant = $ResolvedTenant.defaultDomainName
             if ($Tenant) {
-                $script:CIPPDbRequestTenantCache[$TenantFilter] = @{ DefaultDomain = $Tenant; Timestamp = $CacheNow }
+                $script:CIPPDbRequestTenantCache[$TenantFilter] = @{ DefaultDomain = $Tenant; CustomerId = [string]$ResolvedTenant.customerId; Timestamp = $CacheNow }
             }
         }
         if (-not $Tenant) {
@@ -117,7 +123,6 @@ function New-CIPPDbRequest {
             $Filter = "PartitionKey eq '{0}'" -f $SafeTenantFilter
         }
 
-        $Projection = if ($Fields) { [string[]]$Fields } else { $null }
         if ($PageSize -and $Type -and -not $PSBoundParameters.ContainsKey('Rows') -and -not $PSBoundParameters.ContainsKey('Id')) {
             $Token = $null
             do {
@@ -126,8 +131,9 @@ function New-CIPPDbRequest {
                 foreach ($Row in $Page.Rows.Data) {
                     if ([string]::IsNullOrWhiteSpace($Row)) { continue }
                     try {
-                        [CIPP.CippJson]::ConvertFromJson($Row, $Projection)
+                        [CIPP.CippJson]::ConvertFromJson($Row, $Fields)
                     } catch {
+                        if ($_.Exception.GetBaseException() -is [System.OutOfMemoryException]) { throw [System.OutOfMemoryException]::new("Out of memory reading CippReportingDB '$Type' rows for '$Tenant'", $_.Exception) }
                         Write-Information "Skipping unparseable CippReportingDB row for '$Tenant'/'$Type': $($_.Exception.Message)"
                     }
                 }
@@ -158,8 +164,9 @@ function New-CIPPDbRequest {
         $Output = foreach ($Row in $Results.Data) {
             if ([string]::IsNullOrWhiteSpace($Row)) { continue }
             try {
-                [CIPP.CippJson]::ConvertFromJson($Row, $Projection)
+                [CIPP.CippJson]::ConvertFromJson($Row, $Fields)
             } catch {
+                if ($_.Exception.GetBaseException() -is [System.OutOfMemoryException]) { throw [System.OutOfMemoryException]::new("Out of memory reading CippReportingDB '$Type' rows for '$Tenant'", $_.Exception) }
                 Write-Information "Skipping unparseable CippReportingDB row for '$Tenant'/'$Type': $($_.Exception.Message)"
             }
         }

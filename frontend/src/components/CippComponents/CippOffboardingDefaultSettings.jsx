@@ -14,13 +14,14 @@ export const CippOffboardingDefaultSettings = (props) => {
   })
 
   const getSourceChip = () => {
-    // Only show the chip if defaultsSource is explicitly provided (for wizard/preferences, not tenant config)
+    // Only show the chip if defaultsSource is explicitly provided
     if (!defaultsSource) return null
 
     const sourceConfig = {
       tenant: { label: 'Using Tenant Defaults', color: 'primary' },
       user: { label: 'Using User Defaults', color: 'info' },
       allUsers: { label: 'Using All Users Defaults', color: 'default' },
+      enforced: { label: 'Set by your administrator', color: 'default' },
       none: { label: 'Using Default Settings', color: 'default' },
     }
 
@@ -82,6 +83,16 @@ export const CippOffboardingDefaultSettings = (props) => {
               <CippFormComponent
                 type="switch"
                 name="offboardingDefaults.RemoveRoles"
+                formControl={formControl}
+              />
+            ),
+          },
+          {
+            label: 'Remove manager',
+            value: (
+              <CippFormComponent
+                type="switch"
+                name="offboardingDefaults.RemoveManager"
                 formControl={formControl}
               />
             ),
@@ -293,6 +304,31 @@ export const CippOffboardingDefaultSettings = (props) => {
                   tenantFilter={tenantFilter}
                 />
                 {defaultLibrary?.value && <CippOneDriveCopyAlert />}
+                <Typography variant="subtitle2" sx={{ mt: 2, mb: 1 }}>
+                  Assign licences to leavers
+                </Typography>
+                <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mb: 1.5 }}>
+                  Pre-selects these licences in the offboarding wizard. They are kept when Remove
+                  Licenses is on.
+                </Typography>
+                <CippFormComponent
+                  type="autoComplete"
+                  name="offboardingDefaults.AddLicenses"
+                  label="Assign licences"
+                  placeholder="Leave blank if not needed"
+                  formControl={formControl}
+                  multiple={true}
+                  creatable={false}
+                  api={{
+                    tenantFilter: tenantFilter,
+                    url: '/api/ListLicenses',
+                    labelField: (option) => option.displayName || option.skuPartNumber,
+                    valueField: 'skuId',
+                    data: { IncludeExcluded: true },
+                    queryKey: 'ListLicenses-OffboardingDefault',
+                    showRefresh: true,
+                  }}
+                />
               </>
             )}
             <Typography variant="subtitle2" sx={{ mt: 2, mb: 1.5 }}>

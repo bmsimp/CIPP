@@ -7,13 +7,16 @@ import { Tooltip, Box, Divider, Typography, Alert, Skeleton, Link, IconButton } 
 import CippFormComponent from './CippFormComponent'
 import { MfaVerifyForm } from './CippMfaVerifyForm'
 import { CippSharedMailboxLicenseAlert } from './CippSharedMailboxLicenseAlert'
-import { CippOneDriveCopyLibraryPicker } from './CippOneDriveCopyLibraryPicker'
-import { oneDriveShortcutLocation } from '../../utils/onedrive-copy-fields'
+import {
+  oneDriveShortcutDefaults,
+  oneDriveShortcutFields,
+} from '../../utils/onedrive-copy-fields'
 import { CippFormCondition } from './CippFormCondition'
 import { useWatch } from 'react-hook-form'
 import { ApiGetCall } from '../../api/ApiCall'
 import { isMultiTenant, tenantScope } from '../../utils/tenant-selection'
-import { BEC_WINDOW_OPTIONS } from '../../utils/bec-objectives'
+import { BEC_WINDOW_FIELDS, becInvestigateRequest } from '../../utils/bec-objectives'
+import { getRowTenant } from '../../utils/resolve-row-templates'
 
 // Separate component for Manage Licenses form to avoid hook issues
 const ManageLicensesForm = ({ formControl, tenant }) => {
@@ -545,6 +548,7 @@ export const useCippUserActions = () => {
 
   const { checkPermissions } = usePermissions()
   const canWriteUser = checkPermissions(['Identity.User.ReadWrite'])
+  const canWriteDirectory = checkPermissions(['Tenant.Directory.ReadWrite'])
   const canWriteMailbox = checkPermissions(['Exchange.Mailbox.ReadWrite'])
   const canWriteGroup = checkPermissions(['Identity.Group.ReadWrite'])
 
@@ -569,12 +573,22 @@ export const useCippUserActions = () => {
       condition: () => canWriteUser,
     },
     {
-      label: 'Edit Mailbox',
+      label: 'Exchange Settings',
       link: '/identity/administration/users/user/exchange?userId=[id]',
       pinned: true,
       icon: <CippIcons.Mail />,
       color: 'success',
       target: '_self',
+    },
+    {
+      label: 'Offboard User',
+      link: '/identity/administration/offboarding-wizard?tenantFilter=[Tenant]&users=[userPrincipalName]',
+      pinned: true,
+      multiPost: false,
+      icon: <CippIcons.PersonOff />,
+      color: 'warning',
+      target: '_self',
+      condition: () => canWriteUser,
     },
     {
       label: 'View in Entra',
@@ -647,16 +661,9 @@ export const useCippUserActions = () => {
       data: { UserIds: 'id' },
       multiPost: true,
       bulkFilterEligible: true,
-      fields: [
-        {
-          type: 'autoComplete',
-          name: 'windowDays',
-          label: 'How far back to look',
-          options: BEC_WINDOW_OPTIONS,
-          multiple: false,
-          creatable: false,
-        },
-      ],
+      fields: BEC_WINDOW_FIELDS,
+      customDataformatter: (row, _action, formData) =>
+        becInvestigateRequest(row, 'id', getRowTenant(row, tenant), formData),
       confirmText:
         'Queue a Business Email Compromise investigation for the selected users? Each run is kept; see the Business Email Compromise page under Identity.',
       condition: (row) => row.userType !== 'Guest',
@@ -935,40 +942,8 @@ export const useCippUserActions = () => {
         username: 'userPrincipalName',
         userid: 'id',
       },
-      defaultvalues: {
-        destination: { label: 'Shortcuts folder (Microsoft UI)', value: 'shortcuts' },
-      },
-      fields: [
-        { name: 'location', component: CippOneDriveCopyLibraryPicker, ...oneDriveShortcutLocation },
-        {
-          type: 'autoComplete',
-          name: 'destination',
-          label: 'Shortcut location',
-          multiple: false,
-          creatable: false,
-          options: [
-            { label: 'OneDrive root', value: 'root' },
-            { label: 'Shortcuts folder (Microsoft UI)', value: 'shortcuts' },
-          ],
-          validators: { required: 'Please select a shortcut location' },
-        },
-        {
-          type: 'textField',
-          name: 'shortcutName',
-          label: 'Shortcut name (optional)',
-          helperText: 'Leave blank to keep the library or site name.',
-          validators: {
-            validate: (value) => {
-              if (!value) return true
-              if (/["*:<>?/\\|]/.test(value)) return 'Cannot contain any of: " * : < > ? / \\ |'
-              if (value !== value.trim()) return 'Cannot start or end with a space'
-              if (value.endsWith('.')) return 'Cannot end with a period'
-              if (value.length > 255) return 'Cannot be longer than 255 characters'
-              return true
-            },
-          },
-        },
-      ],
+      defaultvalues: oneDriveShortcutDefaults,
+      fields: oneDriveShortcutFields,
       confirmText: 'Select a SharePoint site and where to create the OneDrive shortcut:',
       // One request for all selected users: the backend attempts every user and reports each
       // failure in place, so a bulk rollout does not stop at the first user that already has it.
@@ -1212,6 +1187,17 @@ export const useCippUserActions = () => {
       confirmText: 'Are you sure you want to revoke all sessions for [userPrincipalName]?',
       multiPost: false,
       condition: () => canWriteUser,
+    },
+    {
+      label: 'Enable Hard Deletion Protection (Preview)',
+      type: 'POST',
+      icon: <CippIcons.Shield />,
+      url: '/api/ExecHardDeleteProtection',
+      data: { ID: 'id', Type: '!users', displayName: 'userPrincipalName' },
+      confirmText:
+        'Enable hard deletion protection for [userPrincipalName]? Once soft deleted, the user cannot be permanently deleted for seven days. This protection cannot be removed after it is enabled.',
+      multiPost: false,
+      condition: (row) => canWriteDirectory && row?.isHardDeleteProtectionEnabled !== true,
     },
     {
       label: 'Delete User',

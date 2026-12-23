@@ -6,6 +6,7 @@ BeforeAll {
     function Get-CIPPAzDataTableEntity { param($Name, $Filter) }
     function Add-CIPPAzDataTableEntity { param($Name, $Entity, [switch]$Force) }
     function Set-DnsResolver { param($Resolver) }
+    function Register-CIPPMailProviders { param([switch]$Force) }
     function Write-LogMessage { param($API, $tenant, $message, $LogData, $sev) }
     function Get-CippException { param($Exception) }
     function New-ExoRequest { }
@@ -37,6 +38,7 @@ Describe 'Push-DomainAnalyserDomain' {
         }
         Mock Add-CIPPAzDataTableEntity { if ($Name -eq 'Domains') { $script:Saved = $Entity } }
         Mock Set-DnsResolver { }
+        Mock Register-CIPPMailProviders { }
         Mock Write-LogMessage { }
         Mock Get-CippException { }
         Mock Read-NSRecord { [pscustomobject]@{ Records = @('ns1.contoso.com.') } }
@@ -48,6 +50,15 @@ Describe 'Push-DomainAnalyserDomain' {
         Mock Resolve-DnsHttpsQuery { [pscustomobject]@{ Answer = @() } }
         Mock Read-AutoDiscoverRecord { [pscustomobject]@{ ValidationFails = @(); ValidationWarns = @() } }
         Mock Test-MtaSts { New-MtaSts -Record '' -Mode '' -Valid $false }
+    }
+
+    It 'loads custom mail providers before detecting the provider' {
+        $script:Order = [System.Collections.Generic.List[string]]::new()
+        Mock Register-CIPPMailProviders { $script:Order.Add('Register') }
+        Mock Read-MXRecord { $script:Order.Add('MX'); [pscustomobject]@{ Records = @('mx'); MailProvider = [pscustomobject]@{ Name = 'Microsoft 365' }; ValidationPasses = @(); ValidationFails = @() } }
+        Push-DomainAnalyserDomain -Item @{ RowKey = 'contoso.com' } | Out-Null
+        $script:Order[0] | Should -Be 'Register'
+        $script:Order | Should -Contain 'MX'
     }
 
     It 'keeps the previous result when the MX lookup failed' {
@@ -85,6 +96,8 @@ Describe 'Push-DomainAnalyserDomain' {
         @{ Name = 'p=quarantine'; Dmarc = @{ Record = 'v=DMARC1; p=quarantine'; Policy = 'quarantine'; SubdomainPolicy = 'quarantine'; Percent = 100; ReportingEmails = @('a@contoso.com') }; Sts = $null; Row = 'contoso.com' }
         @{ Name = 'p=reject, sp=none'; Dmarc = @{ Record = 'v=DMARC1; p=reject; sp=none'; Policy = 'reject'; SubdomainPolicy = 'none'; Percent = 100; ReportingEmails = @('a@contoso.com') }; Sts = $null; Row = 'contoso.com' }
         @{ Name = 'p=reject, sp=quarantine'; Dmarc = @{ Record = 'v=DMARC1; p=reject; sp=quarantine'; Policy = 'reject'; SubdomainPolicy = 'quarantine'; Percent = 100; ReportingEmails = @('a@contoso.com') }; Sts = $null; Row = 'contoso.com' }
+        @{ Name = 'p=reject, sp not valid'; Dmarc = @{ Record = 'v=DMARC1; p=reject; sp=invalid'; Policy = 'reject'; SubdomainPolicy = 'invalid'; Percent = 100; ReportingEmails = @('a@contoso.com') }; Sts = $null; Row = 'contoso.com' }
+        @{ Name = 'policy not valid'; Dmarc = @{ Record = 'v=DMARC1; p=invalid'; Policy = 'invalid'; SubdomainPolicy = 'invalid'; Percent = 100; ReportingEmails = @('a@contoso.com') }; Sts = $null; Row = 'contoso.com' }
         @{ Name = 'no DMARC'; Dmarc = @{ Record = ''; Policy = ''; SubdomainPolicy = ''; Percent = 100; ReportingEmails = @() }; Sts = $null; Row = 'contoso.com' }
         @{ Name = 'MTA-STS testing'; Dmarc = $null; Sts = 'testing'; Row = 'contoso.com' }
         @{ Name = 'onmicrosoft.com'; Dmarc = $null; Sts = $null; Row = 'contoso.onmicrosoft.com' }
@@ -163,6 +176,9 @@ Describe 'Push-DomainAnalyserDomain' {
             Mock Read-DmarcPolicy { New-Dmarc "v=DMARC1; p=reject; sp=$sp" 'reject' $sp }
             $Result = Push-DomainAnalyserDomain -Item @{ RowKey = 'contoso.com' }
             $Result.DMARCSubdomainPolicy | Should -Be $Label
+            $Result.DMARCActionPolicy | Should -Be 'Reject'
+            # 20 of the 30 policy points, the same as p=quarantine; only DNSSEC and MTA-STS are also missing
+            $Result.Score | Should -Be 130
             $Result.ScoreExplanation | Where-Object { $_.Check -eq 'DMARC' -and $_.Finding -like "$Text*" } | Should -HaveCount 1
         }
 

@@ -156,7 +156,7 @@ function Get-CIPPBaselineSpamFilterPolicyState {
     # The built-in Default policy cannot carry a rule.
     if (-not $IsDefaultPolicy) {
         $Expected | Add-Member -NotePropertyName 'rule' -NotePropertyValue ([PSCustomObject]@{
-                name = $PolicyName; policy = $PolicyName; state = 'Enabled'; priority = 0; recipientDomainIs = @($AcceptedDomains)
+                name = $PolicyName; policy = $PolicyName; state = 'Enabled'; priority = 0; recipientDomainIs = @($AcceptedDomains); sentTo = @(); sentToMemberOf = @()
             })
         $Current | Add-Member -NotePropertyName 'rule' -NotePropertyValue ([PSCustomObject]@{
                 name              = "$($Rule.Name)"
@@ -164,6 +164,8 @@ function Get-CIPPBaselineSpamFilterPolicyState {
                 state             = "$($Rule.State)"
                 priority          = $(if ($null -eq $Rule.Priority) { -1 } else { [int]$Rule.Priority })
                 recipientDomainIs = @(@($Rule.RecipientDomainIs) | Where-Object { $_ } | Sort-Object)
+                sentTo            = @(@($Rule.SentTo) | Where-Object { $_ } | Sort-Object)
+                sentToMemberOf    = @(@($Rule.SentToMemberOf) | Where-Object { $_ } | Sort-Object)
             })
     }
 
@@ -174,6 +176,7 @@ function Get-CIPPBaselineSpamFilterPolicyState {
     $Current | Add-Member -NotePropertyName 'ruleLinkedPolicy' -NotePropertyValue "$($Rule.HostedContentFilterPolicy)"
     $Current | Add-Member -NotePropertyName 'acceptedDomains' -NotePropertyValue @($AcceptedDomains)
     $Current | Add-Member -NotePropertyName 'skipRule' -NotePropertyValue $IsDefaultPolicy
+    $Current.PSObject.Properties.Add([psnoteproperty]::new('enableRule', (-not $IsDefaultPolicy -and "$($Rule.State)" -eq 'Disabled')))
     # DERIVED write params the static remediate spec cannot express (On/Off strings from
     # switches). Same derivation as the graded Expected above, so grade and write can
     # never disagree - these were graded but never written, drifting forever.

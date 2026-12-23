@@ -42,7 +42,7 @@ export const CippWizardOffboarding = (props) => {
     (Array.isArray(oneDriveCopyTo) ? oneDriveCopyTo.length > 0 : !!oneDriveCopyTo) ||
     !!oneDriveCopyLibrary?.library?.value
 
-  // The HaloPSA ticket box is only meaningful when that integration is configured.
+  // The HaloPSA ticket box and the Sherweb decrease are only shown when those integrations are enabled.
   const integrationSettings = ApiGetCall({
     url: '/api/ListExtensionsConfig',
     queryKey: 'ListExtensionsConfig',
@@ -107,6 +107,16 @@ export const CippWizardOffboarding = (props) => {
     if (currentTenantId && appliedDefaultsForTenant !== currentTenantId) {
       const tenantDefaults = currentTenant?.addedFields?.offboardingDefaults
 
+      // Defaults apply in full: turn off what the user defaults or the previous tenant left on
+      if (tenantDefaults || appliedDefaultsForTenant) {
+        Object.entries(formControl.getValues()).forEach(([key, value]) => {
+          if (value === true) formControl.setValue(key, false)
+        })
+        formControl.setValue('postExecution', null)
+        formControl.setValue('OOO', '')
+        formControl.setValue('HIDDEN_defaultsSource', 'user')
+      }
+
       if (tenantDefaults) {
         // Apply tenant defaults; always clear OOO when the blob omits it so user defaults do not leak
         Object.entries(tenantDefaults).forEach(([key, value]) => {
@@ -122,8 +132,9 @@ export const CippWizardOffboarding = (props) => {
         formControl.setValue('HIDDEN_defaultsSource', 'user')
       }
 
-      // A library default belongs to one tenant, so never carry it over to another
+      // Library and licence defaults belong to one tenant, so never carry them over to another
       formControl.setValue('OneDriveCopyLibrary', tenantDefaults?.OneDriveCopyLibrary ?? null)
+      formControl.setValue('AddLicenses', tenantDefaults?.AddLicenses ?? null)
 
       // Mark that we've applied defaults for this tenant
       formControl.setValue('HIDDEN_appliedDefaultsForTenant', currentTenantId)
@@ -146,7 +157,8 @@ export const CippWizardOffboarding = (props) => {
 
   // Clear every field the UI disables when deleting the user, so submitted values match what is shown
   useEffect(() => {
-    if (deleteUser) {
+    // Read the live value: applying the tenant defaults above may have just turned it off
+    if (deleteUser && formControl.getValues('DeleteUser')) {
       formControl.setValue('ConvertToShared', false)
       formControl.setValue('HideFromGAL', false)
       formControl.setValue('removeCalendarInvites', false)
@@ -159,7 +171,9 @@ export const CippWizardOffboarding = (props) => {
       formControl.setValue('RemoveGroupOwnership', false)
       formControl.setValue('NewGroupOwner', null)
       formControl.setValue('RemoveRoles', false)
+      formControl.setValue('RemoveManager', false)
       formControl.setValue('RemoveLicenses', false)
+      formControl.setValue('SherwebDecrease', false)
       formControl.setValue('RevokeSessions', false)
       formControl.setValue('DisableSignIn', false)
       formControl.setValue('ClearImmutableId', false)
@@ -175,6 +189,7 @@ export const CippWizardOffboarding = (props) => {
       formControl.setValue('AccessSendOnBehalf', null)
       formControl.setValue('OneDriveCopyTo', null)
       formControl.setValue('OneDriveCopyLibrary', null)
+      formControl.setValue('AddLicenses', null)
       formControl.setValue('forward', null)
       formControl.setValue('OOO', '')
     }
@@ -340,12 +355,83 @@ export const CippWizardOffboarding = (props) => {
                 disabled={!!deleteUser}
               />
               <CippFormComponent
+                name="RemoveManager"
+                label="Remove manager"
+                type="switch"
+                formControl={formControl}
+                disabled={!!deleteUser}
+              />
+              <CippFormComponent
                 name="RemoveLicenses"
                 label="Remove Licenses"
                 type="switch"
                 formControl={formControl}
                 disabled={!!deleteUser}
               />
+              {integrationSettings?.data?.Sherweb?.Enabled === true && (
+                <CippFormCondition
+                  formControl={formControl}
+                  field="RemoveLicenses"
+                  compareType="is"
+                  compareValue={true}
+                >
+                  <CippFormComponent
+                    name="SherwebDecrease"
+                    label="Decrease the removed licences in Sherweb"
+                    type="switch"
+                    formControl={formControl}
+                    disabled={!!deleteUser}
+                  />
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      color: 'text.secondary',
+                      display: 'block',
+                      mx: 1,
+                      mb: 1,
+                    }}
+                  >
+                    Schedules a decrease of one licence in Sherweb for each licence removed, just
+                    after the subscription next renews. It only goes ahead if a licence is still
+                    unassigned then.
+                  </Typography>
+                </CippFormCondition>
+              )}
+              <CippFormComponent
+                sx={{ m: 1 }}
+                name="AddLicenses"
+                label="Assign licences"
+                type="autoComplete"
+                placeholder="Leave blank if not needed"
+                formControl={formControl}
+                multiple={true}
+                creatable={false}
+                disabled={!!deleteUser}
+                api={{
+                  tenantFilter: currentTenant ? currentTenant.value : undefined,
+                  url: '/api/ListLicenses',
+                  labelField: (option) =>
+                    `${option.displayName || option.skuPartNumber} (${
+                      option.availableUnits || 0
+                    } available)`,
+                  valueField: 'skuId',
+                  data: { IncludeExcluded: true },
+                  queryKey: `ListLicenses-Available-${currentTenant ? currentTenant.value : 'default'}`,
+                  showRefresh: true,
+                }}
+              />
+              <Typography
+                variant="caption"
+                sx={{
+                  color: 'text.secondary',
+                  display: 'block',
+                  mx: 1,
+                  mb: 1,
+                }}
+              >
+                For example, a licence that keeps the mailbox archive. Remove Licenses leaves these
+                in place.
+              </Typography>
               <CippFormComponent
                 name="RevokeSessions"
                 label="Revoke all sessions"

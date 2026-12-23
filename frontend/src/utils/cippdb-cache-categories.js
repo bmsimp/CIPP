@@ -44,6 +44,7 @@ const CACHE_TYPE_COLLECTIONS = {
     "PermissionGrantPolicies",
     "CopilotAdminSettings",
     "CopilotPolicySettings",
+    "CopilotSpendingPolicies",
     "SelfServicePurchaseProducts",
     "MoeraDmarc",
     "DomainAnalyser",
@@ -64,6 +65,7 @@ const CACHE_TYPE_COLLECTIONS = {
     "ExoQuarantinePolicy",
     "ExoRemoteDomain",
     "ExoSharingPolicy",
+    "ExoOrganizationRelationship",
     "ExoAdminAuditLogConfig",
     "ExoPresetSecurityPolicy",
     "ExoTenantAllowBlockList",
@@ -107,6 +109,7 @@ const CACHE_TYPE_COLLECTIONS = {
     "AppCredentialChanges",
     "ServicePrincipalRoleChanges",
     "DelegatedGrantChanges",
+    "LicenseChanges",
   ],
   IdentityProtection: [
     "RiskyUsers",

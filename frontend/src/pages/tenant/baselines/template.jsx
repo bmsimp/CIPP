@@ -13,6 +13,7 @@ import {
   ListItemText,
   Menu,
   MenuItem,
+  Skeleton,
   Stack,
   SvgIcon,
   Tab,
@@ -27,7 +28,7 @@ import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { useRouter } from 'next/router'
 import Link from 'next/link'
-import { get } from 'lodash'
+import { get, isEqual } from 'lodash'
 import { Layout as DashboardLayout } from '../../../layouts/index'
 import { CippHead } from '../../../components/CippComponents/CippHead'
 import CippButtonCard from '../../../components/CippCards/CippButtonCard'
@@ -37,9 +38,9 @@ import { CippApiDialog } from '../../../components/CippComponents/CippApiDialog'
 import { buildSyncedTemplateFields } from '../../../components/CippStandards/CippStandardsSideBar'
 import { useDialog } from '../../../hooks/use-dialog'
 import { CippFormTenantSelector } from '../../../components/CippComponents/CippFormTenantSelector'
-import CippBaselineStandardItem from '../../../components/CippBaselines/CippBaselineStandardItem'
+import CippBaselineStandardItem, { copyStandardToStage } from '../../../components/CippBaselines/CippBaselineStandardItem'
 import CippBaselineStandardDialog from '../../../components/CippBaselines/CippBaselineStandardDialog'
-import { switchVariableProblem } from '../../../components/CippBaselines/CippBaselineStandardSettings'
+import { variableBindingProblem } from '../../../components/CippBaselines/CippBaselineStandardSettings'
 import { useCustomVariableOptions } from '../../../hooks/use-custom-variables'
 import { PermissionButton } from '../../../utils/permissions'
 import { ApiGetCall, ApiPostCall } from '../../../api/ApiCall'
@@ -208,6 +209,7 @@ const StagePanel = ({
   onRemoveStandard,
   onAddStandardInstance,
   onMoveStandard,
+  onCopyStandard,
   moveTargets,
   otherBaseline,
   canRemoveStage,
@@ -310,6 +312,20 @@ const StagePanel = ({
     onMoveStandard(stageIndex, targetIndex, instanceKey, config)
   }
 
+  const handleCopyStandard = (instanceKey, targetIndex) => {
+    const config = toStandardConfig(
+      instanceKey,
+      formControl.getValues(instanceKey),
+      stage.standardConfigs
+    )
+    onCopyStandard(
+      targetIndex,
+      instanceKey,
+      config,
+      catalogByName[instanceKey.split('#')[0]]?.multiple === true
+    )
+  }
+
   // Quick add for multi-instance standards: the new instance opens immediately so the
   // operator lands in its settings instead of hunting for it in the list.
   const handleAddStandardInstance = (standardName) => {
@@ -331,7 +347,9 @@ const StagePanel = ({
       value: true,
     },
     { label: 'Alert on new deviation', field: 'alertEnabled', value: true },
+    { label: 'No alert on new deviation', field: 'alertEnabled', value: false },
     { label: 'Alert when remediated', field: 'alertOnRemediate', value: true },
+    { label: 'No alert when remediated', field: 'alertOnRemediate', value: false },
   ]
   const applyPostureToAll = (field, value) => {
     // Force the value onto every standard: dirty + touched so the form registers
@@ -884,6 +902,7 @@ const StagePanel = ({
                 onAddInstance={handleAddStandardInstance}
                 moveTargets={moveTargets(instanceKey)}
                 onMove={handleMoveStandard}
+                onCopy={handleCopyStandard}
                 otherBaseline={
                   otherBaseline && {
                     blockedReason: otherBaseline.blockedReason,
@@ -1360,6 +1379,11 @@ const Page = () => {
       })
     )
 
+  const handleCopyStandard = (targetIndex, instanceKey, config, multiple) =>
+    mutateStages((prev) =>
+      copyStandardToStage(prev, targetIndex, instanceKey, config, multiple)
+    )
+
   // Other stages a standard can move to. A stage already holding the same single-instance
   // standard is disabled so a move never overwrites its configuration.
   const moveTargetsFor = (stageIndex) => (instanceKey) => {
@@ -1535,7 +1559,7 @@ const Page = () => {
     }
   }
   // Save reads the stage forms without validating them, and collapsed standards never mount their
-  // fields, so a switch bound to a missing or non-boolean variable is caught here instead.
+  // fields, so a field bound to a missing or wrongly typed variable is caught here instead.
   const handleSave = () => {
     const problems =
       allCustomVariables.isLoading || allCustomVariables.isError
@@ -1545,10 +1569,19 @@ const Page = () => {
               const definition = catalogByName[entry.standard]
               return Object.entries(entry.variables).flatMap(([key, value]) => {
                 const variable = definition?.variables?.[key]
-                if (variable?.type !== 'switch' || variable.locked) return []
-                const problem = switchVariableProblem(
+                if (!['switch', 'number'].includes(variable?.type) || variable.locked) return []
+                // A switch cleared because its condition hides it is blank, not an empty variable pick.
+                if (
+                  value === null &&
+                  variable.clearOnHide === true &&
+                  variable.condition?.compareType === 'is' &&
+                  !isEqual(entry.variables[variable.condition.field], variable.condition.compareValue)
+                )
+                  return []
+                const problem = variableBindingProblem(
                   value,
-                  allCustomVariables.options
+                  allCustomVariables.options,
+                  variable.type
                 )
                 return problem
                   ? [`Stage ${stageIndex + 1}, ${definition.label ?? entry.standard}, ${variable.label}: ${problem}`]
@@ -1560,13 +1593,83 @@ const Page = () => {
     if (problems.length === 0) saveDialog.handleOpen()
   }
 
-  const pageTitle = isDelivery
-    ? managedRequestId
-      ? 'Review Managed Baseline'
-      : 'Review Recommended Baseline'
-    : template
-      ? 'Edit Baseline'
-      : 'Add Baseline'
+  // The address names a baseline that is not in the editor yet. Without this the editor would show
+  // as an empty new baseline, and saving it would create a second baseline instead of updating.
+  const loadApi = draftKey ? draftApi : baselinesApi
+  const awaitingTemplate =
+    router.isReady === false ||
+    (!!(draftKey || router.query.id) && !template && loadedTemplateId === null)
+  // A list cached before this visit can lack a baseline created since, so a miss is checked against
+  // a fresh read before the editor says the baseline is gone.
+  const [openedAt] = useState(() => Date.now())
+  const missUnconfirmed =
+    awaitingTemplate &&
+    !draftKey &&
+    baselinesApi.isSuccess &&
+    !(baselinesApi.dataUpdatedAt >= openedAt)
+  const refetchBaselines = baselinesApi.refetch
+  useEffect(() => {
+    if (missUnconfirmed && !baselinesApi.isFetching) refetchBaselines()
+  }, [missUnconfirmed, baselinesApi.isFetching, refetchBaselines])
+
+  const pageTitle =
+    isDelivery || (awaitingTemplate && draftKey)
+      ? managedRequestId
+        ? 'Review Managed Baseline'
+        : 'Review Recommended Baseline'
+      : template || awaitingTemplate
+        ? 'Edit Baseline'
+        : 'Add Baseline'
+
+  if (awaitingTemplate) {
+    return (
+      <Box sx={{ flexGrow: 1, px: 3, maxWidth: '1900px' }}>
+        <CippHead title={pageTitle} />
+        <Stack spacing={2}>
+          <Stack spacing={1} sx={{ alignItems: 'flex-start', mb: 1 }}>
+            <Button
+              component={Link}
+              href="/tenant/baselines/templates"
+              color="inherit"
+              size="small"
+              startIcon={<CippIcons.ArrowBack fontSize="small" />}
+            >
+              Back to Baselines
+            </Button>
+            <Typography variant="h4">{pageTitle}</Typography>
+          </Stack>
+          {router.isReady === false ||
+          loadApi.isFetching ||
+          loadApi.isPending ||
+          missUnconfirmed ? (
+            <Grid container spacing={3}>
+              <Grid size={{ xs: 12, lg: 4 }}>
+                <Skeleton variant="rounded" height={480} />
+              </Grid>
+              <Grid size={{ xs: 12, lg: 8 }}>
+                <Skeleton variant="rounded" height={480} />
+              </Grid>
+            </Grid>
+          ) : loadApi.isError ? (
+            <Alert
+              severity="error"
+              action={
+                <Button color="inherit" size="small" onClick={() => loadApi.refetch()}>
+                  Retry
+                </Button>
+              }
+            >
+              This baseline could not be loaded: {getCippError(loadApi.error)}
+            </Alert>
+          ) : (
+            <Alert severity="warning">
+              This baseline no longer exists. It may have been deleted.
+            </Alert>
+          )}
+        </Stack>
+      </Box>
+    )
+  }
 
   return (
     <Box sx={{ flexGrow: 1, px: 3, maxWidth: '1900px' }}>
@@ -1891,6 +1994,7 @@ const Page = () => {
                     onRemoveStandard={handleRemoveStandard}
                     onAddStandardInstance={handleAddStandardInstance}
                     onMoveStandard={handleMoveStandard}
+                    onCopyStandard={handleCopyStandard}
                     moveTargets={moveTargetsFor(index)}
                     otherBaseline={otherBaseline}
                     canRemoveStage={index > 0}

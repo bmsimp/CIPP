@@ -20,7 +20,9 @@ function Start-CIPPBaselineOrchestrator {
         $TemplateId,
         [ValidateSet('run', 'compare', 'oneoff')]$Mode = 'run',
         $TriggeredBy = 'schedule',
-        [switch]$Force
+        [switch]$Force,
+        # Return the queued count together with the QueueId, so the caller can follow the run.
+        [switch]$PassThru
     )
 
     # The host scheduler fires every CIPPTimers.json entry regardless of feature flags, so the
@@ -30,7 +32,7 @@ function Start-CIPPBaselineOrchestrator {
         $BaselinesFlag = $(try { Get-CIPPFeatureFlag -Id 'Baselines' } catch { $null })
         if ($BaselinesFlag.Enabled -ne $true) {
             Write-Information 'Start-CIPPBaselineOrchestrator: skipped the scheduled baseline run - the Baselines feature is disabled.'
-            return 0
+            return ($PassThru ? [pscustomobject]@{ Queued = 0; QueueId = $null } : 0)
         }
     }
 
@@ -133,7 +135,7 @@ function Start-CIPPBaselineOrchestrator {
 
     if ($WorkItems.Count -eq 0) {
         Write-Information 'Start-CIPPBaselineOrchestrator: no baseline work items resolved - nothing to do.'
-        return 0
+        return ($PassThru ? [pscustomobject]@{ Queued = 0; QueueId = $null } : 0)
     }
 
     # One RunId for the whole orchestration: every log line, history row and queue entry
@@ -149,17 +151,23 @@ function Start-CIPPBaselineOrchestrator {
     # Reference tags the queue entry so the frontend run tracker can discover the
     # latest baseline run without knowing its id.
     $Queue = New-CippQueueEntry -Name "Baseline $Mode ($($WorkItems.Count) checks) - Run $RunId" -Reference 'BaselineRun' -TotalTasks $WorkItems.Count
+    # The first item of each tenant carries the tenant's check count, so its worker writes the
+    # one "started" line for that tenant.
+    $TenantChecks = @{}
+    foreach ($Item in $WorkItems) { $TenantChecks[$Item.TenantFilter] = 1 + [int]$TenantChecks[$Item.TenantFilter] }
     $Batch = foreach ($Item in $WorkItems) {
         [PSCustomObject]@{
-            FunctionName = 'CIPPBaselineStandard'
-            Item         = $Item
-            Mode         = $Mode
-            TriggeredBy  = $TriggeredBy
-            Force        = [bool]$Force
-            RunId        = $RunId
-            QueueId      = $Queue.RowKey
-            QueueName    = ('{0} - {1}' -f $Item.Standard, $Item.TenantFilter)
+            FunctionName  = 'CIPPBaselineStandard'
+            Item          = $Item
+            Mode          = $Mode
+            TriggeredBy   = $TriggeredBy
+            Force         = [bool]$Force
+            RunId         = $RunId
+            QueueId       = $Queue.RowKey
+            QueueName     = ('{0} - {1}' -f $Item.Standard, $Item.TenantFilter)
+            RunCheckCount = $TenantChecks[$Item.TenantFilter]
         }
+        $TenantChecks[$Item.TenantFilter] = $null
     }
 
     # One run for everything else (empty group key), one per tenant for its CA templates.
@@ -186,5 +194,6 @@ function Start-CIPPBaselineOrchestrator {
     Write-LogMessage -API 'Baselines' -message "Baseline $Mode started by ${TriggeredBy}: $($WorkItems.Count) (tenant, standard) checks queued - Run $RunId" -Sev 'Info'
 
     Set-CippBaselineRunContext -RunId $null
+    if ($PassThru) { return [pscustomobject]@{ Queued = $WorkItems.Count; QueueId = $Queue.RowKey } }
     return $WorkItems.Count
 }

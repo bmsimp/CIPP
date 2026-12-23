@@ -67,11 +67,11 @@ function Test-CIPPOffboardingRequest {
     # Keep this list in sync with the conditions in Invoke-CIPPOffboardingJob.
     $BooleanActions = @(
         'ConvertToShared', 'HideFromGAL', 'removeCalendarInvites', 'removePermissions', 'removeCalendarPermissions',
-        'RemoveRules', 'RemoveMobile', 'WipeMobile', 'RemoveGroups', 'RemoveGroupOwnership', 'RemoveRoles', 'RemoveLicenses', 'RevokeSessions', 'DisableSignIn',
+        'RemoveRules', 'RemoveMobile', 'WipeMobile', 'RemoveGroups', 'RemoveGroupOwnership', 'RemoveRoles', 'RemoveManager', 'RemoveLicenses', 'RevokeSessions', 'DisableSignIn',
         'ClearImmutableId', 'ResetPass', 'RemoveMFADevices', 'RemoveTeamsPhoneDID', 'DeleteUser',
         'DisableOneDriveSharing', 'disableForwarding'
     )
-    $CollectionActions = @('AccessNoAutomap', 'AccessAutomap', 'AccessSendAs', 'AccessSendOnBehalf', 'OnedriveAccess', 'OneDriveCopyTo')
+    $CollectionActions = @('AccessNoAutomap', 'AccessAutomap', 'AccessSendAs', 'AccessSendOnBehalf', 'OnedriveAccess', 'OneDriveCopyTo', 'AddLicenses')
 
     $OneDriveCopySelected = @($Body.OneDriveCopyTo | Where-Object { $null -ne $_ }).Count -gt 0 -or -not [string]::IsNullOrWhiteSpace([string]($Body.OneDriveCopyLibrary.library.value ?? $Body.OneDriveCopyLibrary.library))
     $HasAction = $OneDriveCopySelected

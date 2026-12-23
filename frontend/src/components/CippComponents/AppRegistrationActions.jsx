@@ -5,6 +5,9 @@ import isEqual from 'lodash/isEqual'
 import { CippFormComponent } from './CippFormComponent.jsx'
 import { CertificateCredentialRemovalForm } from './CertificateCredentialRemovalForm.jsx'
 
+// Microsoft's template for custom (non-gallery) apps, such as custom SAML apps.
+export const NON_GALLERY_TEMPLATE_ID = '8adf8e6e-67b2-4cf2-a259-e3dc5476c621'
+
 const headerLinkProps = { showInActionsMenu: true }
 
 const entraLinkActions = (forHeaderMenu) => {
@@ -443,7 +446,43 @@ export const getAppRegistrationPostAndDestructiveActions = (canWriteApplication,
     confirmText:
       "'[displayName]' is a single-tenant app, so a single-tenant Application Manifest template will be created. This captures the app manifest into a reusable template that can be deployed to any tenant.",
     condition: (row) =>
-      canWriteApplication && row.signInAudience === 'AzureADMyOrg' && !row?.applicationTemplateId,
+      canWriteApplication &&
+      row.signInAudience === 'AzureADMyOrg' &&
+      (!row?.applicationTemplateId || row.applicationTemplateId === NON_GALLERY_TEMPLATE_ID),
+  },
+  {
+    icon: <CippIcons.Apps />,
+    label: 'Create Gallery Template',
+    type: 'POST',
+    color: 'success',
+    multiPost: false,
+    url: '/api/ExecAppApprovalTemplate',
+    fields: [
+      {
+        label: 'Template Name',
+        name: 'TemplateName',
+        type: 'textField',
+        placeholder: 'Enter a name for the template',
+        required: true,
+        validators: {
+          required: { value: true, message: 'Template name is required' },
+        },
+      },
+    ],
+    customDataformatter: (row, action, formData) => ({
+      Action: 'Save',
+      TemplateName: formData.TemplateName,
+      AppType: 'GalleryTemplate',
+      AppName: row.displayName,
+      GalleryTemplateId: row.applicationTemplateId,
+      GalleryInformation: { displayName: row.displayName },
+    }),
+    confirmText:
+      "'[displayName]' was added from the Microsoft Entra app gallery, so a Gallery Template will be created. Each tenant gets the app from the gallery with Microsoft's preset sign-in and provisioning settings.",
+    condition: (row) =>
+      canWriteApplication &&
+      row?.applicationTemplateId &&
+      row.applicationTemplateId !== NON_GALLERY_TEMPLATE_ID,
   },
   {
     icon: <CippIcons.Key />,
@@ -521,6 +560,21 @@ export const getAppRegistrationPostAndDestructiveActions = (canWriteApplication,
   },
   ...getFederatedCredentialActions(canWriteApplication, onOwnersChanged),
   getAppOwnerAction(canWriteApplication, 'applications', onOwnersChanged),
+  {
+    icon: <CippIcons.Shield />,
+    label: 'Enable Hard Deletion Protection (Preview)',
+    type: 'POST',
+    multiPost: false,
+    url: '/api/ExecHardDeleteProtection',
+    data: {
+      ID: 'id',
+      Type: '!applications',
+      displayName: 'displayName',
+    },
+    confirmText:
+      "Enable hard deletion protection for '[displayName]'? Once soft deleted, the app registration cannot be permanently deleted for seven days. This protection cannot be removed after it is enabled.",
+    condition: (row) => row?.isHardDeleteProtectionEnabled !== true,
+  },
   {
     icon: <CippIcons.Delete />,
     label: 'Delete App Registration',

@@ -25,6 +25,7 @@ import { useSettings } from '../../hooks/use-settings'
 import { ApiPostCall } from '../../api/ApiCall'
 import { isMultiTenant } from '../../utils/tenant-selection'
 import { useTenantLabel } from '../../hooks/use-tenant-label'
+import { readTenantBackup } from '../../utils/backupValidation'
 
 const parseJson = (value) => {
   if (typeof value !== 'string') return value
@@ -298,7 +299,12 @@ export const CippRestoreBackupDrawer = ({
   const [drawerVisible, setDrawerVisible] = useState(false)
   const userSettingsDefaults = useSettings()
   const tenantFilter = userSettingsDefaults.currentTenant || ''
-  const tenantLabel = useTenantLabel(tenantFilter)
+  // If in AllTenants context, use the tenant from the backup data
+  const restoreTenant =
+    isMultiTenant(tenantFilter) && backupData?.tenantSource
+      ? backupData.tenantSource
+      : tenantFilter
+  const tenantLabel = useTenantLabel(restoreTenant)
 
   const formControl = useForm({
     mode: 'onChange',
@@ -332,11 +338,6 @@ export const CippRestoreBackupDrawer = ({
 
   const { isValid, isDirty } = useFormState({ control: formControl.control })
 
-  // If in AllTenants context, use the tenant from the backup data
-  const restoreTenant =
-    isMultiTenant(tenantFilter) && backupData?.tenantSource
-      ? backupData.tenantSource
-      : tenantFilter
   const watched = useWatch({ control: formControl.control })
   const selectedBackupName = watched.backup?.value || watched.backup
 
@@ -347,23 +348,24 @@ export const CippRestoreBackupDrawer = ({
     : null
   const isCurrentContent =
     !!contentUrl && backupContent.variables?.url === contentUrl
-  const loadContent = () =>
-    backupContent.mutate({
-      url: contentUrl,
-      data: { tenantFilter: restoreTenant },
-    })
+  // The file is read in the browser once it arrives; `url` says which backup `content` came from.
+  const [loaded, setLoaded] = useState({ url: null, content: null })
+  const loadContent = () => {
+    const url = contentUrl
+    backupContent.mutate(
+      { url, data: { tenantFilter: restoreTenant }, responseType: 'blob' },
+      {
+        onSuccess: async (response) =>
+          setLoaded({ url, content: await readTenantBackup(response.data) }),
+      }
+    )
+  }
 
-  const content = useMemo(() => {
-    if (!isCurrentContent || !backupContent.isSuccess) return null
-    const rows = backupContent.data?.data
-    const row = Array.isArray(rows) ? rows[0] : null
-    if (!row) return null
-    return row.Backup ? parseJson(row.Backup) : row
-  }, [isCurrentContent, backupContent.isSuccess, backupContent.data])
+  const isLoaded = isCurrentContent && loaded.url === contentUrl
+  const content = isLoaded ? loaded.content : null
   // A missing backup or a blob the server could not read still returns 200.
   const contentFailed =
-    isCurrentContent &&
-    (backupContent.isError || (backupContent.isSuccess && !content))
+    isCurrentContent && (backupContent.isError || (isLoaded && !content))
 
   // Only items with a key can be picked; same-key entries restore together, so list them once.
   const itemsByCategory = useMemo(() => {
@@ -576,7 +578,7 @@ export const CippRestoreBackupDrawer = ({
                 multiple={false}
                 api={{
                   url: '/api/ExecListBackup',
-                  queryKey: `BackupList-${tenantFilter}-autocomplete`,
+                  queryKey: `BackupList-${restoreTenant}-autocomplete`,
                   labelField: (option) => {
                     const match = option.BackupName.match(
                       /.*_(\d{4}-\d{2}-\d{2})-(\d{2})(\d{2})/
@@ -593,7 +595,7 @@ export const CippRestoreBackupDrawer = ({
                   data: {
                     Type: 'Scheduled',
                     NameOnly: true,
-                    tenantFilter: tenantFilter,
+                    tenantFilter: restoreTenant,
                   },
                 }}
                 formControl={formControl}
@@ -722,7 +724,9 @@ export const CippRestoreBackupDrawer = ({
                   Everything in the selected categories is restored by default.
                   To restore only some items, choose them from the backup.
                 </Typography>
-                {isCurrentContent && backupContent.isPending ? (
+                {isCurrentContent &&
+                (backupContent.isPending ||
+                  (backupContent.isSuccess && !isLoaded)) ? (
                   <Stack
                     direction="row"
                     spacing={1}

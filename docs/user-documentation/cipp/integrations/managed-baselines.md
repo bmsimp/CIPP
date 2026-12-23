@@ -1,7 +1,7 @@
 # CyberDrain Managed Baselines
 
 {% hint style="warning" %}
-**Closed beta.** Managed Baselines is in closed beta. The **Managed** tab and the integration already appear in CIPP, but only MSPs in the beta can use the service until it opens to everyone.
+**Closed beta.** Managed Baselines is in closed beta. The **Managed** tab and the integration already appear in CIPP, but only MSPs in the beta can use the service until it opens to everyone. CIPP subscribers can apply to join through the [Managed Baselines beta sign-up form](https://go.cyberdrain.com/managed-baselines-beta).
 {% endhint %}
 
 The CyberDrain Managed Baselines integration connects CIPP to CyberDrain's managed baseline service. With it enabled, the [Managed](../../tenant/baselines/managed.md) tab under Baselines lists the baselines CyberDrain publishes and lets you request a custom baseline built for your MSP.
@@ -38,6 +38,10 @@ Enter the API key from your Managed Baselines subscription and save again.
 Use the **Test** button. A successful test names the partner the key belongs to. A rejected key is reported as such.
 {% endstep %}
 {% endstepper %}
+
+{% hint style="warning" %}
+An API key works for one CIPP instance only. It is tied to the first CIPP instance that uses it, and CyberDrain rejects it from any other, so a key cannot be shared between instances. If you move CIPP to a new tenant, contact CyberDrain. An instance that has not finished the setup wizard cannot use the service.
+{% endhint %}
 
 ## What Happens When It Is Turned Off
 

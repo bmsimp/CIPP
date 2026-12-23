@@ -24,7 +24,7 @@ The tenant the user belongs to. One tenant at a time, defaulting to the tenant s
 {% step %}
 ### User Details (new users)
 
-The same form as **Add User** on the Users page, with the same licence, group, alias and template options, followed by the **Mailbox and OneDrive setup** options below. Submitting creates the user and finishes the wizard.
+The same form as **Add User** on the Users page, with the same licence, group, alias and template options, followed by the **Mailbox and OneDrive setup** options below. Submitting queues one onboarding job: the user is created straight away as its first step, **Create the user**, and the result, including the password, is shown in the progress on the same step. The wizard stays open on that progress.
 {% endstep %}
 
 {% step %}
@@ -78,6 +78,7 @@ If a check could not be completed, a warning names it. Its findings are missing 
 | Option                                    | Description                                                                                                                                                                         |
 | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Restore from the offboarding snapshot     | Offered when CIPP offboarded the user and saved what they held. Tick the licences, the manager and the groups to give back. Each licence shows how many are unassigned in the tenant. |
+| Enforce Per-User MFA                      | Sets per-user MFA to enforced for the user. Turned on for you when the chosen user template enforces per-user MFA. |
 | Use a template or copy from another user  | Choose a user template, licences, groups, or another user to copy group memberships from.                                                                                           |
 
 Groups that cannot be restored are listed with the reason: dynamic groups follow their membership rule, groups synced from Active Directory are managed on-premises, and deleted groups no longer exist.
@@ -92,18 +93,22 @@ The snapshot is saved when the Offboarding Wizard removes a user's groups, licen
 
 Offered for new and existing users. Leave an option empty to skip it.
 
+For a new user, the tenant's default [user template](user-defaults.md "mention") can pre-fill **Pre-provision OneDrive**, **Enable online archive**, **Mailbox language**, **Time zone** and the working hours. Anything you change in the wizard is kept.
+
 | Option                                    | Description                                                                                                              |
 | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | Pre-provision OneDrive                    | Creates the user's OneDrive so it is ready before they first sign in.                                                    |
 | Add OneDrive shortcuts to SharePoint sites | Adds a shortcut in the user's OneDrive to each site chosen. A site or document library URL can also be typed in. Choosing a shortcut always pre-provisions the OneDrive first. A OneDrive that is not ready yet gets the shortcut 30 minutes later, as its own job.         |
 | Mailbox language                          | Sets the mailbox language and renames the default folders to match.                                                      |
 | Time zone                                 | Sets the mailbox time zone. Available once a mailbox language is chosen.                                                  |
+| Working days, Working hours start and end | Sets the working hours on the user's calendar. All three are needed. Uses the time zone chosen above, or the mailbox's own time zone when none is chosen. |
 | Enable online archive                     | Turns on the archive mailbox.                                                                                            |
-| Grant Full Access, Send As, Send on Behalf | Gives the selected people that access to the user's mailbox, with or without Outlook adding the mailbox automatically.   |
+| Give others Full Access to this user's mailbox (automap) or (no automap) | Gives the selected people Full Access to the user's mailbox. With **automap**, Outlook adds the mailbox for them automatically; with **no automap** they add it themselves. A person picked in both gets the automap version. |
+| Give others Send As on this user's mailbox, Give others Send on Behalf on this user's mailbox | Gives the selected people that right on the user's mailbox. |
 | Give access to the calendar               | Gives the selected people the chosen permission level on the user's calendar.                                            |
 
 {% hint style="info" %}
-For a new user these options run about 15 minutes after the user is created, because the mailbox and OneDrive do not exist straight away. When the creation is scheduled, they run 15 minutes after the scheduled date. The setup appears as its own job in the table on this page, and a step that fails, for example because the mailbox was not ready yet, can be run again from there.
+For a new user these options run 15 to 30 minutes after the user is created, because the mailbox and OneDrive do not exist straight away. When the creation is scheduled, they run 15 minutes after the scheduled date. Until then they show as waiting in the same progress as the creation, and a step that fails, for example because the mailbox was not ready yet, can be run again from there or from the table on this page.
 {% endhint %}
 
 ## Scheduling & Notifications
@@ -121,6 +126,15 @@ Every job reports its progress as it runs, one line per fix. Opening a job from 
 
 The results of a password reset or a Temporary Access Pass are shown on their step.
 
+## Filters
+
+| Filter    | Shows                                  |
+| --------- | -------------------------------------- |
+| Running   | Jobs that are running now.             |
+| Planned   | Jobs waiting for their scheduled time. |
+| Failed    | Jobs that failed.                      |
+| Completed | Jobs that have finished.               |
+
 ## Table Details
 
 | Column                | Description                                               |
@@ -131,6 +145,10 @@ The results of a password reset or a Temporary Access Pass are shown on their st
 | Scheduled Time        | When the job is due to run.                               |
 | Executed Time         | When the job actually ran. Empty for a job still waiting. |
 
-The table lists onboarding jobs for existing users, and the mailbox and OneDrive setup job of each new user that had setup options chosen. A new user created without any setup options only appears on the Users page.
+The table lists every onboarding job, for new and existing users. When a new user has **Mailbox and OneDrive setup** options chosen, the setup appears as a second job for the same user, named with **mailbox and OneDrive setup**, which reports to the same progress as the creation.
+
+## Table Actions
+
+<table><thead><tr><th>Action</th><th>Description</th><th data-type="checkbox">Bulk Action Available</th></tr></thead><tbody><tr><td>View Task Details</td><td>Opens the <a data-mention href="../../tools/scheduler/task.md">task.md</a> page for the selected job, showing its full parameters and results. Requires scheduler read permissions.</td><td>false</td></tr><tr><td>Run Now</td><td>Runs the selected job immediately rather than waiting for its scheduled date. Requires scheduler write permissions.</td><td>true</td></tr><tr><td>Delete Job</td><td>Removes the job so it never runs. Requires scheduler write permissions.</td><td>true</td></tr><tr><td>More Info</td><td>Opens the Extended Info flyout with the full details for the selected row.</td><td>false</td></tr></tbody></table>
 
 {% include "../../../../.gitbook/includes/feature-request.md" %}
